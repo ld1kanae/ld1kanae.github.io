@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {convert,parseAozora,sourceURL,searchBooks,VERSION} from '../engine.js';
+import {convert,convertRuby,convertBlock,parseAozora,sourceURL,searchBooks,VERSION} from '../engine.js';
 import {CHARACTER_MAP,ORTHOGRAPHY} from '../rules.js';
 const text=(s,spelling='旧字旧仮名',extra={})=>convert(s,{spelling,...extra}).map(x=>x.text).join('');
 
@@ -67,3 +67,21 @@ test('dictionary avoids chained variant substitutions and accidental old charact
 });
 
 test('vocabulary, grammar and kanji forms stay exactly as written',()=>{for(const word of ['宿醉','宿酔','落魄れた','硝子','土工','袢纏','老爺','牧人','邪智暴虐','焦燥','享樂','竹馬の友','ならぬ','わからぬ','飮','歸','體'])assert.equal(text(word),word);assert.equal(text('歸つてゐた。'),'歸っていた。');});
+
+test('ruby uses modern kana while preserving original readings and kanji',()=>{
+  const parsed=parseAozora('題\n名\n　良平《りやうへい》と宿醉《ふつかよひ》、享樂《きようらく》。\n底本：本');
+  const block=convertBlock(parsed.blocks[0],{spelling:'旧字旧仮名',author:'著者'});
+  assert.deepEqual(block.ruby.map(r=>r.modern),['りょうへい','ふつかよい','きょうらく']);
+  assert.deepEqual(block.ruby.map(r=>r.reading),['りやうへい','ふつかよひ','きようらく']);
+  assert.equal(block.segments.map(s=>s.text).join(''),'　良平と宿醉、享樂。');
+});
+test('ruby distinguishes contracted sounds from the same kana in other words',()=>{
+  assert.equal(convertRuby('衝','しよう','新字旧仮名'),'しょう');
+  assert.equal(convertRuby('使用','しよう','新字旧仮名'),'しよう');
+  assert.equal(convertRuby('器用','きよう','新字旧仮名'),'きよう');
+  assert.equal(convertRuby('蔦','つた','新字旧仮名'),'つた');
+  assert.equal(convertRuby('鉄鎚','かなづち','新字旧仮名'),'かなづち');
+});
+test('longer orthographic matches do not leave half-converted inflections',()=>{
+  assert.equal(text('さう云つた。ゐなかつた。しまひたかつた。'),'そう云った。いなかった。しまいたかった。');
+});

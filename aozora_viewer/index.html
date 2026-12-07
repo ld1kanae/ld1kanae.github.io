@@ -18,6 +18,7 @@
     <div class="tools">
       <button class="btn" id="modeBtn" aria-pressed="false" title="本文全体を原文に切り替える">原文</button>
       <button class="btn" id="infoBtn" aria-label="この本と変換について">ⓘ</button>
+      <button class="btn" id="settingsBtn" aria-label="読書設定">設定</button>
       <div class="zoom"><button id="zoomOut" aria-label="文字を小さく">−</button><span id="zoomVal">100%</span><button id="zoomIn" aria-label="文字を大きく">＋</button></div>
     </div>
   </header>
@@ -57,6 +58,11 @@
     <p class="muted">印のある言葉は、パソコンではクリック、スマートフォンでは長押しすると原文を表示します。辞書にない表現は原文のままです。</p>
     <button class="btn" id="reconvertBtn">この本を再変換</button>
     <details><summary>底本・入力者・校正者など</summary><pre id="credits"></pre></details>
+  </dialog>
+  <dialog id="settings" class="small-dialog" aria-labelledby="settingsTitle">
+    <div class="dialog-head"><h2 id="settingsTitle">読書設定</h2><button class="close" id="closeSettings" aria-label="設定を閉じる">×</button></div>
+    <label class="setting-row"><span>ルビを表示</span><input id="rubyToggle" type="checkbox" checked></label>
+    <p class="muted">設定はこの端末に保存されます。</p>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="app.js"></script>

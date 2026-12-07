@@ -1,4 +1,4 @@
-import {VERSION,convert,parseAozora,sourceURL,searchBooks} from './engine.js';
+import {VERSION,convertBlock,parseAozora,sourceURL,searchBooks} from './engine.js';
 import {cacheGet,cachePut,cacheDelete,storage} from './cache.js';
 
 const $=id=>document.getElementById(id);
@@ -7,6 +7,8 @@ let catalog, catalogPromise, active=null, record=null, originalMode=false, ready
 let renderEpoch=0, loadEpoch=0, controller=null, idleTimer, saveTimer, searchTimer, toastTimer;
 let blocks=[], chapters=[], searchMatches=[], shown=0;
 let recent=storage.get('recent',[]), scaleIdx=storage.get('scale',3);
+let showRuby=storage.get('ruby',true)!==false;
+document.body.classList.toggle('hide-ruby',!showRuby);$('rubyToggle').checked=showRuby;
 const scales=[.7,.8,.9,1,1.1,1.25,1.4,1.6,1.8,2];
 scaleIdx=Number.isInteger(scaleIdx)?Math.max(0,Math.min(scales.length-1,scaleIdx)):3;
 let scrollSign='neg', target=null, raf=0, anchor=0;
@@ -98,7 +100,7 @@ async function transform(raw,book){
   catch {
     // Module workers can be disabled by browser settings. Still read locally.
     const parsed=parseAozora(raw),out=[];
-    for(let i=0;i<parsed.blocks.length;i++){const b=parsed.blocks[i];out.push({...b,segments:convert(b.text,{spelling:book.spelling,protectedNames:book.author.split('・')})});if(i%30===0)await nextFrame();}
+    for(let i=0;i<parsed.blocks.length;i++){out.push(convertBlock(parsed.blocks[i],book));if(i%30===0)await nextFrame();}
     return {version:VERSION,blocks:out,credits:parsed.credits};
   }
 }
@@ -141,20 +143,33 @@ async function openBook(id,{refresh=false}={}){
   }
 }
 
-function appendSource(parent,block,start,end){
+function appendSource(parent,block,start,end,modernReadings=false){
   let pos=start;
   for(const r of block.ruby.filter(r=>r.start>=start&&r.end<=end)){
     parent.append(document.createTextNode(block.text.slice(pos,r.start)));
-    const ruby=document.createElement('ruby');ruby.append(document.createTextNode(block.text.slice(r.start,r.end)));const rt=document.createElement('rt');rt.textContent=r.reading;ruby.append(rt);parent.append(ruby);pos=r.end;
+    const ruby=document.createElement('ruby');ruby.append(document.createTextNode(block.text.slice(r.start,r.end)));const rt=document.createElement('rt');rt.textContent=modernReadings?(r.modern??r.reading):r.reading;ruby.append(rt);
+    if(modernReadings&&r.modern&&r.modern!==r.reading){ruby.className='changed ruby-change';ruby.tabIndex=0;ruby.setAttribute('role','button');ruby.setAttribute('aria-label',r.modern+'：元のルビを表示');ruby.dataset.bi=block.index;ruby.dataset.ri=block.ruby.indexOf(r);}
+    parent.append(ruby);pos=r.end;
   }
   parent.append(document.createTextNode(block.text.slice(pos,end)));
+}
+function appendChanged(parent,block,segment){
+  let pos=0;
+  for(const r of block.ruby.filter(r=>r.start>=segment.start&&r.end<=segment.end)){
+    const base=block.text.slice(r.start,r.end),at=segment.text.indexOf(base,pos);
+    if(at<0)continue;
+    parent.append(document.createTextNode(segment.text.slice(pos,at)));
+    const ruby=document.createElement('ruby'),rt=document.createElement('rt');
+    ruby.append(document.createTextNode(base));rt.textContent=r.modern??r.reading;ruby.append(rt);parent.append(ruby);pos=at+base.length;
+  }
+  parent.append(document.createTextNode(segment.text.slice(pos)));
 }
 async function render(){
   const epoch=++renderEpoch, frag=document.createDocumentFragment(),book=active,content=record,sourceMode=originalMode;
   const title=document.createElement('h1');title.className='work-title';title.textContent=book.title;frag.append(title);
   const author=document.createElement('p');author.className='author';author.textContent=book.author;frag.append(author);
   for(let bi=0;bi<content.blocks.length;bi++){
-    const block=content.blocks[bi],p=document.createElement(block.heading?'h2':'p');p.dataset.block=bi;
+    const block=content.blocks[bi],p=document.createElement(block.heading?'h2':'p');p.dataset.block=bi;block.index=bi;
     if(block.text.startsWith('　'))p.style.textIndent='0';
     if(!block.text){p.className='blank';p.textContent='　';}
     else if(sourceMode)appendSource(p,block,0,block.text.length);
@@ -162,8 +177,8 @@ async function render(){
       if(/^[「『（]/.test(block.text))p.className='q';
       for(let si=0;si<block.segments.length;si++){
         const s=block.segments[si];
-        if(s.changed){const span=document.createElement('span');span.className='changed';span.textContent=s.text;span.tabIndex=0;span.setAttribute('role','button');span.setAttribute('aria-label',s.text+'：原文を表示');span.dataset.bi=bi;span.dataset.si=si;p.append(span);}
-        else appendSource(p,block,s.start,s.end);
+        if(s.changed){const span=document.createElement('span');span.className='changed';appendChanged(span,block,s);span.tabIndex=0;span.setAttribute('role','button');span.setAttribute('aria-label',s.text+'：原文を表示');span.dataset.bi=bi;span.dataset.si=si;p.append(span);}
+        else appendSource(p,block,s.start,s.end,true);
       }
     }
     for(const note of block.notes){const mark=document.createElement('span');mark.className='source-note';mark.textContent='〔注〕';mark.title=note.text;mark.tabIndex=0;mark.setAttribute('role','button');mark.setAttribute('aria-label',note.text);mark.onclick=()=>{$('originalTitle').textContent='青空文庫の注記';$('originalWord').textContent=note.text;$('modernWord').textContent='';$('changeKind').textContent='原文の入力者注';$('original').showModal();};p.append(mark);}
@@ -173,7 +188,9 @@ async function render(){
   if(epoch!==renderEpoch)return;viewer.replaceChildren(frag);blocks=[...viewer.children];chapters=blocks.filter(b=>b.tagName==='H2');await nextFrame();
 }
 function showOriginal(el){
-  if(!el||!record)return;const b=record.blocks[Number(el.dataset.bi)],s=b?.segments[Number(el.dataset.si)];if(!s)return;
+  if(!el||!record)return;const b=record.blocks[Number(el.dataset.bi)];
+  if(el.dataset.ri!==undefined){const r=b?.ruby[Number(el.dataset.ri)];if(!r)return;$('originalTitle').textContent='もとのルビ';$('originalWord').replaceChildren();appendSource($('originalWord'),b,r.start,r.end);$('modernWord').textContent='いまのルビ：'+r.modern;$('changeKind').textContent='ルビの仮名遣いの変換';if(!$('original').open)$('original').showModal();return;}
+  const s=b?.segments[Number(el.dataset.si)];if(!s)return;
   $('originalTitle').textContent='もとの言葉';$('originalWord').replaceChildren();appendSource($('originalWord'),b,s.start,s.end);$('modernWord').textContent='いまの表示：'+s.text;$('changeKind').textContent=s.kinds.join('・')+'の変換';if(!$('original').open)$('original').showModal();
 }
 function showInfo(){
@@ -192,6 +209,8 @@ $('moreResults').onclick=appendResults;
 $('zoomOut').onclick=()=>{if(scaleIdx>0){scaleIdx--;applyScale();}};$('zoomIn').onclick=()=>{if(scaleIdx<scales.length-1){scaleIdx++;applyScale();}};
 $('modeBtn').onclick=async()=>{if(!ready)return;const i=anchorIndex();ready=false;originalMode=!originalMode;$('modeBtn').disabled=true;$('modeBtn').setAttribute('aria-pressed',String(originalMode));$('modeBtn').textContent=originalMode?'現代表記':'原文';$('modeBtn').title=originalMode?'本文全体を現代仮名遣いに切り替える':'本文全体を原文に切り替える';await render();ready=true;$('modeBtn').disabled=false;detectSign();alignTo(blocks[i]);updateUI();wake();};
 $('infoBtn').onclick=showInfo;$('closeOriginal').onclick=()=>$('original').close();$('closeInfo').onclick=()=>$('info').close();
+$('settingsBtn').onclick=()=>{$('settings').showModal();wake();};$('closeSettings').onclick=()=>$('settings').close();
+$('rubyToggle').onchange=()=>{const i=anchorIndex();showRuby=$('rubyToggle').checked;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);requestAnimationFrame(()=>{if(ready){detectSign();alignTo(blocks[i]);updateUI();}});};
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};
 for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
 $('topBtn').onclick=()=>glideTo(0);

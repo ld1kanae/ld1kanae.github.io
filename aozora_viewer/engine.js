@@ -1,4 +1,5 @@
-import { ORTHOGRAPHY, VERSION } from './rules.js';
+import { ORTHOGRAPHY, VERSION, CHARACTER_MAP } from './rules.js';
+import { RUBY_READINGS } from './ruby-rules.js';
 import { GAIJI } from './gaiji.js';
 export { VERSION };
 
@@ -141,6 +142,18 @@ export function convert(text, {spelling = '旧字旧仮名', protectedNames = []
 
 export function normalizeSearch(text) {
   return text.normalize('NFKC').toLowerCase().replace(/龍/g,'竜').replace(/檸檬/g,'レモン').replace(/トロツコ/g,'トロッコ').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/[\s・]/g,'');
+}
+
+export function convertRuby(word, reading, spelling) {
+  if (!spelling.includes('旧仮名')) return reading;
+  const key=[...word].map(c=>CHARACTER_MAP[c]||c).join('')+'|'+reading;
+  return RUBY_READINGS.get(key) || convert(reading,{spelling}).map(s=>s.text).join('');
+}
+
+export function convertBlock(block, book) {
+  return {...block,
+    ruby:block.ruby.map(r=>({...r,modern:convertRuby(block.text.slice(r.start,r.end),r.reading,book.spelling)})),
+    segments:convert(block.text,{spelling:book.spelling,protectedNames:book.author.split('・')})};
 }
 
 export function searchBooks(books, query) {
