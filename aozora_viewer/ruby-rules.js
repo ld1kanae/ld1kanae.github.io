@@ -1,6 +1,12 @@
 // Whole-word readings verified against the test works. The base word is part
 // of the key: 使用（しよう）and 器用（きよう）must not become contracted sounds.
 export const RUBY_READINGS = new Map(`
+発車|はつしや|はっしゃ
+赤切符|あかぎつぷ|あかぎっぷ
+三等切符|ぎつぷ|ぎっぷ
+切符|きつぷ|きっぷ
+切符|ぎつぷ|ぎっぷ
+風呂敷包|ふろしきづつ|ふろしきづつ
 良平|りやうへい|りょうへい
 村外|むらはづ|むらはず
 煽|あふ|あお

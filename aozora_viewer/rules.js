@@ -1,6 +1,6 @@
 // Hand-maintained, directional rules. No AI or model is used at runtime.
 // Sources, reviewed works, scope and counterexamples are in RULES.md.
-export const VERSION = '2026-12-07.4';
+export const VERSION = '2026-12-07.5';
 
 // Deliberately explicit: no NFKC/variant-character sweep over a literary text.
 const oldChars = '亞惡壓圍醫爲壹隱榮營衞驛圓緣鹽奧應橫歐毆櫻假價畫會壞懷繪擴殼覺學嶽樂勸卷寬歡罐觀關陷顏歸氣龜僞戲舊據擧峽挾敎强狹鄕曉區驅勳薰羣徑惠揭攜溪經繼莖螢輕鷄藝擊缺儉劍圈檢權獻縣險顯驗嚴效廣恆鑛號國黑碎濟齋劑冱册雜參慘棧蠶贊殘絲齒兒辭濕實舍寫釋壽收從澁獸縱肅處敍將燒稱證乘剩壤孃條淨狀疊讓釀觸寢愼晉眞盡圖醉隨髓數樞聲靜竊攝專戰淺潛纖踐錢禪曾雙壯搜插裝總騷增臟藏屬續墮體對帶滯臺瀧擇澤單膽團彈斷癡晝鑄廳徵聽鎭遞鐵轉點傳黨盜燈當鬭獨讀屆繩貳惱腦霸廢拜賣麥發髮拔蠻祕濱拂佛變邊辨瓣辯寶豐沒飜萬滿默譯藥與譽搖樣謠來賴亂覽龍兩獵綠鄰壘淚勵禮靈齡曆歷戀練鍊爐勞樓灣飮窗竝';
@@ -298,6 +298,20 @@ ORTHOGRAPHY.push(...pairs(`
 なつちや\tなっちゃ
 やつちや\tやっちゃ
 わつと\tわっと
+`, '仮名遣い'));
+// Gemination checked in 芥川龍之介『蜜柑』『トロツコ』.
+for(const stem of '曇 絶 くぎ 結 腹立たしか 埋 迫 揺 染ま 返'.split(' ')){
+  for(const end of ['た','て'])ORTHOGRAPHY.push([stem+'つ'+end,stem+'っ'+end,'仮名遣い']);
+}
+ORTHOGRAPHY.push(...pairs(`
+ポツケツト\tポッケット
+プラツトフオオム\tプラットフオオム
+つつこん\tつっこん
+つつこむ\tつっこむ
+ほつと\tほっと
+ひつつめ\tひっつめ
+しつかり\tしっかり
+余りたつて\t余りたって
 `, '仮名遣い'));
 // Do not consume a following word's first kana as an inflection suffix:
 // 會つてもらつて must leave もらつて available for its own conversion.

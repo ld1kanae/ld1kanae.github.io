@@ -27,6 +27,7 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
     assert.equal(doc.querySelectorAll('.book-row').length,2,'new and old spelling works appear together');
     assert(!$('results').textContent.includes('旧字旧仮名'));assert(!$('results').textContent.includes('新字新仮名'));
     assert($('settingsBtn').closest('#library'));assert(!$('readerHeader').querySelector('#settingsBtn'));assert.equal($('modeBtn'),null);
+    assert.equal($('rubyBtn').nextElementSibling,$('infoBtn'));
     assert.equal($('libraryBtn').getAttribute('aria-label'),'ホーム');assert($('libraryBtn').querySelector('svg'));assert.equal($('libraryBtn').textContent,'');
     $('query').value='梶井 レモン';$('searchForm').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(doc.querySelectorAll('.book-row').length,1);
     doc.querySelector('.book-row').click();await waitFor(()=>$('state').hidden);
@@ -45,6 +46,7 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
     doc.querySelector('.book-row').click();await waitFor(()=>$('state').hidden);assert.equal(bodyFetches,1,'reopen must use saved raw and translation');
     const reopened=doc.querySelector('button.changed');reopened.click();assert($('original').open,'original remains available for cached content');$('closeOriginal').click();
     assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
+    assert.equal($('rubyBtn').getAttribute('aria-pressed'),'false');$('rubyBtn').click();assert(!doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,true);assert.equal(w.localStorage.getItem('aozora:ruby'),'true');$('rubyBtn').click();assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
     assert(calls.every(url=>url==='./catalog.json.gz'||url.startsWith('https://raw.githubusercontent.com/aozorahack/aozorabunko_text/')));
   }finally{w.close();}
 });

@@ -19,6 +19,8 @@ let blocks=[], chapters=[], searchMatches=[], shown=0;
 let recent=storage.get('recent',[]), scaleIdx=storage.get('scale',3);
 let showRuby=storage.get('ruby',true)!==false;
 document.body.classList.toggle('hide-ruby',!showRuby);$('rubyToggle').checked=showRuby;
+function updateRubyButton(){const label=showRuby?'ルビを非表示':'ルビを表示';$('rubyBtn').setAttribute('aria-pressed',String(showRuby));$('rubyBtn').setAttribute('aria-label',label);$('rubyBtn').title=label;}
+updateRubyButton();
 const scales=[.7,.8,.9,1,1.1,1.25,1.4,1.6,1.8,2];
 scaleIdx=Number.isInteger(scaleIdx)?Math.max(0,Math.min(scales.length-1,scaleIdx)):3;
 let scrollSign='neg', target=null, raf=0, anchor=0;
@@ -219,7 +221,9 @@ $('moreResults').onclick=appendResults;
 $('zoomOut').onclick=()=>{if(scaleIdx>0){scaleIdx--;applyScale();}};$('zoomIn').onclick=()=>{if(scaleIdx<scales.length-1){scaleIdx++;applyScale();}};
 $('infoBtn').onclick=showInfo;$('closeOriginal').onclick=()=>$('original').close();$('closeInfo').onclick=()=>$('info').close();
 $('settingsBtn').onclick=()=>{$('settings').showModal();wake();};$('closeSettings').onclick=()=>$('settings').close();
-$('rubyToggle').onchange=()=>{const i=anchorIndex();showRuby=$('rubyToggle').checked;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);requestAnimationFrame(()=>{if(ready){detectSign();alignTo(blocks[i]);updateUI();}});};
+function setRubyVisible(value){const i=anchorIndex();showRuby=value;$('rubyToggle').checked=showRuby;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);updateRubyButton();requestAnimationFrame(()=>{if(ready){detectSign();alignTo(blocks[i]);updateUI();}});}
+$('rubyToggle').onchange=()=>setRubyVisible($('rubyToggle').checked);
+$('rubyBtn').onclick=()=>setRubyVisible(!showRuby);
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};
 for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){if(d===$('original')&&Date.now()<ignoreOriginalBackdropUntil)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
 $('topBtn').onclick=()=>glideTo(0);
