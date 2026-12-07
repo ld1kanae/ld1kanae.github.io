@@ -89,3 +89,7 @@ node scripts/audit-corpus.mjs
 Service Workerは同じインストールの画面・コードをまとめて使い、欠けたファイルは取り直す。画面コードを読み込めない場合は、画面用キャッシュだけを削除して一度自動再読み込みする。お気に入り・栞・読書位置・保存済みの本文原文・kuromojiの読み辞書はこの操作で削除しない。通信が復旧せず読み込めない場合は再読み込みボタンを表示し、自動再読み込みを繰り返さない。
 
 復旧と栞の回帰検査は`tests/app-recovery.test.mjs`、`tests/bootstrap.test.mjs`、`tests/sw.test.mjs`、`tests/reader-points.test.mjs`に収録。
+
+## スマートフォンの表示領域
+
+画面全体の高さは`viewport.js`でVisualViewportの高さへ合わせる。キーボード・アドレスバーの開閉によるvisualViewportのresize/scrollと、画面回転・再表示を監視する。初回サイズ設定では保存済みの読書位置を動かさず、表示サイズの変更時は原文位置を維持して本文を再配置する。ピンチズーム中は表示領域への追従を止め、ブラウザーの拡大操作を妨げない。検索から本文へ移る際には検索入力のフォーカスを外す。画面、本文、フッター、ホームは同じ表示領域の高さを使う。検査は`tests/viewport.test.mjs`と画面の回帰検査に収録。

@@ -36,7 +36,7 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
 
     assert.equal($('libraryBtn').getAttribute('aria-label'),'ホーム');assert($('libraryBtn').querySelector('svg'));assert.equal($('libraryBtn').textContent,'');
     $('query').value='梶井 レモン';$('searchForm').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(doc.querySelectorAll('.book-row').length,1);
-    doc.querySelector('.book-row').click();await waitFor(()=>$('state').hidden);
+    let searchBlurred=0;$('query').addEventListener('blur',()=>searchBlurred++);$('query').focus();doc.querySelector('.book-row').click();await waitFor(()=>$('state').hidden);assert.equal(searchBlurred,1,'opening a work releases search input focus');assert.equal(w.getComputedStyle(doc.body).position,'fixed');
     assert.equal(doc.querySelector('.work-title rt').textContent,'れもん');assert.match(baseText($('viewer')),/壓えつけていた/);assert.equal(bodyFetches,1);assert.equal($('bookmarkBtn').disabled,false);assert.deepEqual(JSON.parse(w.localStorage.getItem('aozora:favorites')),[46349]);
     const paragraphs=[...doc.querySelectorAll('#viewer [data-block]')];assert(baseText(paragraphs[0]).startsWith('  壓え'));assert.equal(paragraphs[1].textContent,'');assert.equal(paragraphs[2].textContent,'');assert.equal(paragraphs[3].textContent,'　次の行。');assert.equal(paragraphs[4].textContent,'\t末尾。');
     assert.equal(w.getComputedStyle(paragraphs[0]).whiteSpace,'pre-wrap');assert.equal(parseFloat(w.getComputedStyle(paragraphs[0]).textIndent),0);

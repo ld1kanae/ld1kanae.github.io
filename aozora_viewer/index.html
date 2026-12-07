@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="青空文庫の旧仮名遣いを現代仮名遣いで表示する読書ツール。">
   <meta name="theme-color" content="#ffffff">
   <title>青空ビューワー</title>
@@ -70,7 +70,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
   (()=>{
-    const build='20261207-10',key='aozora:boot-recovery';
+    const build='20261207-11',key='aozora:boot-recovery';
     let initialized=false,reloading=false;
     const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
     const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};

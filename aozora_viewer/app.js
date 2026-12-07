@@ -2,6 +2,7 @@ import {VERSION,convert,convertBlock,sourceURL,searchBooks} from './engine.js';
 import {cacheGet,cachePut,cacheDelete,storage,usableRecord} from './cache.js';
 import {transformText} from './transform.js';
 import {centerPoint,pointRect} from './reader-points.js';
+import {installViewport} from './viewport.js';
 
 // Older HTML may survive a browser restore while JavaScript has updated.
 // Recover the shell instead of dereferencing missing controls and stopping.
@@ -144,7 +145,8 @@ async function transform(raw,book){
 }
 async function openBook(id,{refresh=false}={}){
   const epoch=++loadEpoch;++renderEpoch;savePos();ready=false;stopGlide();controller?.abort();controller=new AbortController();
-  library.close();$('info').close();$('original').close();state('本文を準備しています…');wake();
+  if(library.contains(document.activeElement))document.activeElement.blur();
+  library.close();viewportLayout.sync();$('info').close();$('original').close();state('本文を準備しています…');wake();
   let restoringCache=false;
   try{
     await getCatalog();if(epoch!==loadEpoch)return;
@@ -324,8 +326,12 @@ let uiDown=null;
 document.addEventListener('pointerdown',e=>{uiDown={x:e.clientX,y:e.clientY,type:e.pointerType};},{passive:true});
 document.addEventListener('pointerup',e=>{const p=uiDown;uiDown=null;if(!p||Math.abs(p.x-e.clientX)>10||Math.abs(p.y-e.clientY)>10)return;if(p.type!=='touch'||e.clientX<innerWidth*.18||e.clientX>innerWidth*.82||e.clientY<innerHeight*.14||e.clientY>innerHeight*.86)wake();},{passive:true});
 document.addEventListener('focusin',wake);
-let resizeTimer;
-addEventListener('resize',()=>{const i=anchor;clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{applyScale(false);if(ready){detectSign();alignTo(blocks[i]);updateUI();}},180);});
+let resizeTimer,resizePoint=null;
+function resizeLayout(){
+  if(ready&&!resizePoint)resizePoint=centerPoint(viewer,viewer.querySelectorAll('[data-block]'),record.blocks);
+  const i=anchor,wasReady=ready,epoch=loadEpoch;clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{applyScale(false);if(ready&&wasReady&&epoch===loadEpoch){detectSign();const r=resizePoint&&record.blocks[resizePoint.block]?bookmarkRect(resizePoint):null;if(r){const box=viewer.getBoundingClientRect();setPos(getPos()+(box.left+box.right)/2-(r.left+r.right)/2);}else alignTo(blocks[i]);updateUI();}resizePoint=null;},180);
+}
+const viewportLayout=installViewport(window,document.documentElement,resizeLayout);
 addEventListener('pagehide',savePos);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')savePos();});
 addEventListener('popstate',()=>{const id=new URLSearchParams(location.search).get('work');if(id)openBook(id);else{loadEpoch++;controller?.abort();showLibrary();}});
 applyScale(false);wake();
