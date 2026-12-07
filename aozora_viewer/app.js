@@ -3,10 +3,12 @@ import {cacheGet,cachePut,cacheDelete,storage,usableRecord} from './cache.js';
 import {transformText} from './transform.js';
 import {centerPoint,pointRect} from './reader-points.js';
 import {installViewport} from './viewport.js';
+import {rankedBooks,sortBooks,rankingById} from './book-order.js';
+import {RANKING_YEAR} from './ranking.js';
 
 // Older HTML may survive a browser restore while JavaScript has updated.
 // Recover the shell instead of dereferencing missing controls and stopping.
-if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rubyBtn'].every(id=>document.getElementById(id))){
+if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rankingFilter','kanaOrder','rankingOrder','rubyBtn'].every(id=>document.getElementById(id))){
   if(window.__aozoraBoot)window.__aozoraBoot.recover();
   else{const url=new URL(location.href);if(!url.searchParams.has('_recover')){url.searchParams.set('_recover',Date.now());location.replace(url.href);}else{const state=document.getElementById('state');if(state)state.textContent='画面を読み込めませんでした。通信状態を確認して再読み込みしてください。';}}
 }else{
@@ -16,7 +18,7 @@ let catalog, catalogPromise, active=null, record=null, ready=false;
 const originalTargets=new WeakMap();
 let ignoreOriginalBackdropUntil=0;
 function registerOriginal(el,source){originalTargets.set(el,source);el.addEventListener('click',activateOriginal);}
-function displayTitle(book){return convert(book.title,{spelling:book.spelling}).map(s=>s.text).join('');}
+function displayTitle(book){if(book.external)return book.title;return convert(book.title,{spelling:book.spelling}).map(s=>s.text).join('');}
 function activateOriginal(event){
   const el=event.currentTarget;
   if(event.detail>0&&activation?.el===el&&activation.moved){event.preventDefault();return;}
@@ -27,7 +29,7 @@ let renderEpoch=0, loadEpoch=0, controller=null, idleTimer, saveTimer, searchTim
 let blocks=[], chapters=[], searchMatches=[], shown=0;
 let recent=storage.get('recent',[]), scaleIdx=storage.get('scale',3);
 const savedFavorites=storage.get('favorites',[]);
-let favorites=Array.isArray(savedFavorites)?[...new Set(savedFavorites.filter(Number.isSafeInteger))]:[],favoriteOnly=false;
+let favorites=Array.isArray(savedFavorites)?[...new Set(savedFavorites.filter(Number.isSafeInteger))]:[],libraryMode='all',searchOrder='kana';
 const starPath='m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z';
 function updateFavoriteButton(button,book){
   const selected=favorites.includes(book.id),action=selected?'お気に入りから解除':'お気に入りに追加';
@@ -97,8 +99,11 @@ async function showLibrary(){
 function runSearch(){
   if(!catalog)return;
   const q=$('query').value.trim();
-  const scope=favoriteOnly?favorites.map(id=>catalog.books.find(b=>b.id===id)).filter(Boolean):catalog.books;
-  if(q){searchMatches=searchBooks(scope,q);$('searchStatus').textContent=(favoriteOnly?'お気に入り · ':'')+`${searchMatches.length.toLocaleString()}作品 · 作品目録 ${catalog.updated}`;}
+  const favoriteOnly=libraryMode==='favorites',ranking=libraryMode==='ranking';
+  const scope=ranking?rankedBooks(catalog.books):favoriteOnly?favorites.map(id=>catalog.books.find(b=>b.id===id)).filter(Boolean):catalog.books;
+  $('searchOrder').hidden=!q;$('rankingSource').hidden=!ranking;
+  if(q){searchMatches=sortBooks(searchBooks(scope,q),searchOrder);$('searchStatus').textContent=(ranking?RANKING_YEAR+'年ランキング · ':favoriteOnly?'お気に入り · ':'')+`${searchMatches.length.toLocaleString()}作品 · 作品目録 ${catalog.updated}`;}
+  else if(ranking){searchMatches=scope;$('searchStatus').textContent=RANKING_YEAR+'年 アクセスランキング · '+scope.length.toLocaleString()+'作品';}
   else if(favoriteOnly){searchMatches=scope;$('searchStatus').textContent='お気に入り · '+scope.length.toLocaleString()+'作品';}
   else{
     const recentIds=new Set(recent.map(x=>x.id));
@@ -111,17 +116,20 @@ function runSearch(){
 function appendResults(){
   const frag=document.createDocumentFragment();
   for(const book of searchMatches.slice(shown,shown+40)){
-    const b=document.createElement('button');b.className='book-row';b.dataset.book=book.id;
+    const b=document.createElement(book.external?'a':'button');b.className='book-row';b.dataset.book=book.id;if(book.external){b.href=book.card;b.target='_blank';b.rel='noopener';}
+    const rank=rankingById.get(book.id),showRank=libraryMode==='ranking'||($('query').value.trim()&&searchOrder==='ranking');
+    if(showRank&&rank){const number=document.createElement('span');number.className='rank-number';number.textContent=rank.rank+'位';b.append(number);}
     const copy=document.createElement('span');copy.className='book-copy';
     const title=document.createElement('span');title.className='book-title';title.textContent=displayTitle(book);copy.append(title);
     const meta=document.createElement('span');meta.className='book-meta';meta.textContent=book.author+(book.subtitle?' / '+book.subtitle:'');
+    if(showRank&&rank)meta.append(document.createTextNode(' · '+rank.access.toLocaleString()+'アクセス'));if(book.external)meta.append(document.createTextNode(' · 青空文庫で開く'));
     const last=recent.find(x=>x.id===book.id);if(last){const badge=document.createElementNS('http://www.w3.org/2000/svg','svg');badge.setAttribute('viewBox','0 0 24 24');badge.setAttribute('class','bookmark');badge.setAttribute('role','img');badge.setAttribute('aria-label','しおり');const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d','M6 3h12v18l-6-4-6 4Z');badge.append(shape);meta.append(badge);}
     copy.append(meta);b.append(copy);
-    b.onclick=()=>navigate(book.id);
+    if(!book.external)b.onclick=()=>navigate(book.id);
     const item=document.createElement('div');item.className='book-item';
     const favorite=document.createElement('button');favorite.type='button';favorite.className='btn icon-btn favorite-toggle';
     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',starPath);icon.append(path);favorite.append(icon);updateFavoriteButton(favorite,book);favorite.onclick=()=>toggleFavorite(book);
-    item.append(b,favorite);frag.append(item);
+    item.append(b);if(!book.external)item.append(favorite);frag.append(item);
   }
   shown+=40;$('results').append(frag);$('moreResults').hidden=shown>=searchMatches.length;
 }
@@ -288,8 +296,10 @@ function setRubyVisible(value){showRuby=value;$('rubyToggle').checked=showRuby;s
 $('rubyToggle').onchange=()=>setRubyVisible($('rubyToggle').checked);
 $('rubyBtn').onclick=()=>setRubyVisible(!showRuby);
 $('bookmarkBtn').onclick=toggleBookmark;
-function setFavoriteFilter(value){favoriteOnly=value;$('favoritesFilter').setAttribute('aria-pressed',String(value));$('allBooksFilter').setAttribute('aria-pressed',String(!value));runSearch();}
-$('favoritesFilter').onclick=()=>setFavoriteFilter(true);$('allBooksFilter').onclick=()=>setFavoriteFilter(false);
+function setLibraryMode(value){libraryMode=value;for(const [id,mode] of [['allBooksFilter','all'],['favoritesFilter','favorites'],['rankingFilter','ranking']])$(id).setAttribute('aria-pressed',String(value===mode));runSearch();}
+$('favoritesFilter').onclick=()=>setLibraryMode('favorites');$('allBooksFilter').onclick=()=>setLibraryMode('all');$('rankingFilter').onclick=()=>setLibraryMode('ranking');
+function setSearchOrder(value){searchOrder=value;$('kanaOrder').setAttribute('aria-pressed',String(value==='kana'));$('rankingOrder').setAttribute('aria-pressed',String(value==='ranking'));runSearch();}
+$('kanaOrder').onclick=()=>setSearchOrder('kana');$('rankingOrder').onclick=()=>setSearchOrder('ranking');
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};
 for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){if(d===$('original')&&Date.now()<ignoreOriginalBackdropUntil)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
 $('topBtn').onclick=()=>glideTo(0);

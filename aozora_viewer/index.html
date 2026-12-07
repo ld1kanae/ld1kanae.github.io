@@ -40,8 +40,9 @@
     <div class="library-body">
       <form id="searchForm" role="search"><label for="query">作品名・作家名</label><div class="search-box"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="作品名や作家名で探す" autocomplete="off"><button class="btn" type="submit">検索</button></div></form>
       <div class="quick" aria-label="作家から探す"><button data-query="梶井基次郎">梶井基次郎</button><button data-query="芥川龍之介">芥川龍之介</button><button data-query="太宰治">太宰治</button></div>
-      <div class="library-filters" aria-label="作品の表示"><button class="btn" id="allBooksFilter" aria-pressed="true">すべて</button><button class="btn" id="favoritesFilter" aria-pressed="false">お気に入り</button></div>
-      <p class="search-status" id="searchStatus" role="status" aria-live="polite">作品目録を読み込んでいます…</p>
+      <div class="library-filters" aria-label="作品の表示"><button class="btn" id="allBooksFilter" aria-pressed="true">すべて</button><button class="btn" id="favoritesFilter" aria-pressed="false">お気に入り</button><button class="btn icon-btn" id="rankingFilter" aria-label="ランキングを表示" aria-pressed="false" title="ランキング"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V13h5v8M9 21V7h6v14M15 21V11h5v10M3 21h18M12 2v2M10 3h4"/></svg></button></div>
+      <p class="ranking-source" id="rankingSource" hidden><a href="https://www.aozora.gr.jp/access_ranking/2022_xhtml.html" target="_blank" rel="noopener">出典：青空文庫（2022年・XHTML版）</a></p>
+      <div class="search-summary"><p class="search-status" id="searchStatus" role="status" aria-live="polite">作品目録を読み込んでいます…</p><div class="search-order" id="searchOrder" aria-label="検索結果の並び順" hidden><button class="btn icon-btn" id="kanaOrder" aria-label="50音順" aria-pressed="true" title="50音順"><svg viewBox="0 0 24 24" aria-hidden="true"><text x="3" y="17" font-size="16" stroke="none" fill="currentColor">あ</text><path d="M20 4v15m-3-3 3 3 3-3"/></svg></button><button class="btn icon-btn" id="rankingOrder" aria-label="ランキング順（1位から）" aria-pressed="false" title="ランキング順（1位から）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20v-7h5v7M8 20V7h6v13M14 20v-9h5v9M2 20h18M21 4v9m-2-2 2 2 2-2"/></svg></button></div></div>
       <div id="results" class="results"></div>
       <button id="moreResults" class="btn more" hidden>続きを表示</button>
       <p class="library-note">本文は本を開いてから取得します。旧仮名遣いを現代仮名遣いに整えます。語彙・文法・言い回しはそのままです。</p>
@@ -70,7 +71,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
   (()=>{
-    const build='20261207-11',key='aozora:boot-recovery';
+    const build='20261207-12',key='aozora:boot-recovery';
     let initialized=false,reloading=false;
     const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
     const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};

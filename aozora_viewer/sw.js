@@ -1,5 +1,5 @@
-const CACHE='aozora-viewer-shell-20261207-11';
-const FILES=['./','./index.html','./style.css','./app.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./reader-points.js','./viewport.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
+const CACHE='aozora-viewer-shell-20261207-12';
+const FILES=['./','./index.html','./style.css','./app.js','./ranking.js','./book-order.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./reader-points.js','./viewport.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
 const base=new URL('./',self.location);
 const shellPaths=new Set(FILES.map(file=>new URL(file,base).pathname));
 async function openCache(){try{return await caches.open(CACHE);}catch{return null;}}
