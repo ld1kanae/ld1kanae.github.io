@@ -110,8 +110,10 @@ textarea::placeholder { color:var(--text-dim); opacity:.5; }
   <label class="opt-item"><input type="checkbox" data-opt="dash">ダッシュ統一（──）</label>
   <label class="opt-item"><input type="checkbox" data-opt="excSpace">！？後スペース挿入</label>
   <label class="opt-item"><input type="checkbox" data-opt="dropPeriod">。」→」</label>
+  <label class="opt-item"><input type="checkbox" data-opt="addPeriod">」→。」</label>
   <label class="opt-item"><input type="checkbox" data-opt="kogaki">小書き引き伸ばし→通常（ぁ→あ）</label>
   <label class="opt-item"><input type="checkbox" data-opt="noIndent">行頭下げなし</label>
+  <label class="opt-item"><input type="checkbox" data-opt="compactLines">改行を詰める</label>
   <label class="opt-item"><input type="checkbox" data-opt="blankMarker">行末全角スペース×2で空行挿入</label>
 </div>
 
@@ -144,14 +146,23 @@ textarea::placeholder { color:var(--text-dim); opacity:.5; }
 
 <script>
 // ═══ Options (localStorage persisted) ═══
-const OPT_DEFAULTS = { halfToFull:true, halfSymbol:true, ellipsis:true, dash:true, excSpace:true, dropPeriod:false, kogaki:true, noIndent:false, blankMarker:true };
+const OPT_DEFAULTS = { halfToFull:true, halfSymbol:true, ellipsis:true, dash:true, excSpace:true, dropPeriod:false, addPeriod:false, kogaki:true, noIndent:false, compactLines:true, blankMarker:true };
 let opts;
 try { opts = Object.assign({}, OPT_DEFAULTS, JSON.parse(localStorage.getItem('bunko_opts'))); } catch(e) { opts = Object.assign({}, OPT_DEFAULTS); }
 function saveOpts() { localStorage.setItem('bunko_opts', JSON.stringify(opts)); }
 
 document.querySelectorAll('[data-opt]').forEach(cb => {
   cb.checked = !!opts[cb.dataset.opt];
-  cb.addEventListener('change', () => { opts[cb.dataset.opt] = cb.checked; saveOpts(); triggerConvert(); });
+  cb.addEventListener('change', () => {
+    const key = cb.dataset.opt;
+    opts[key] = cb.checked;
+    if(cb.checked && (key === 'dropPeriod' || key === 'addPeriod')) {
+      const other = key === 'dropPeriod' ? 'addPeriod' : 'dropPeriod';
+      opts[other] = false;
+      document.querySelector(`[data-opt="${other}"]`).checked = false;
+    }
+    saveOpts(); triggerConvert();
+  });
 });
 
 // ═══ Difficult kanji dictionary ═══
@@ -215,6 +226,7 @@ function unifyDash(s) {
 }
 function excSpace(s) { return s.replace(/([！？]+)(?=[^\s！？」』）\]\)】〉》〕])/g,'$1　'); }
 function dropPeriod(s) { return s.replace(/。([」』）】〉》〕\]])/g,'$1'); }
+function addPeriod(s) { return s.replace(/。?」/g,'。」'); }
 
 // 小書き仮名の引き伸ばし → 通常仮名（あぁ→ああ, おぉ→おお, etc.）
 const KOGAKI_MAP = {'ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お','ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ'};
@@ -231,6 +243,7 @@ function applyTransforms(t) {
   if(opts.dash)       t=unifyDash(t);
   if(opts.excSpace)   t=excSpace(t);
   if(opts.dropPeriod) t=dropPeriod(t);
+  if(opts.addPeriod)  t=addPeriod(t);
   if(opts.kogaki)     t=expandKogaki(t);
   return t;
 }
@@ -245,16 +258,22 @@ function convert(text) {
   const flush=(addBlank)=>{ if(buf.length){res.push(indent+buf.join(''));buf=[];} if(addBlank)res.push(''); };
   for(const raw of lines){
     const l=raw.trim();
-    if(l===''){ flush(); continue; }
-    if(isBreak(l)){ flush(); res.push(''); res.push(l); res.push(''); continue; }
+    if(l===''){ flush(); if(!opts.compactLines) res.push(''); continue; }
+    if(opts.compactLines && isBreak(l)){ flush(); res.push(''); res.push(l); res.push(''); continue; }
     // Check for blank marker: line ends with 　　 (two full-width spaces)
     const hasMarker = opts.blankMarker && raw.endsWith('　　');
     const cleaned = hasMarker ? l.replace(/　+$/,'') : l;
+    if(!opts.compactLines){
+      res.push((/^[「『（]/.test(cleaned) || isBreak(cleaned) ? '' : indent) + cleaned);
+      if(hasMarker) res.push('');
+      continue;
+    }
     if(/^[「『（]/.test(cleaned)){ flush(); res.push(cleaned); if(hasMarker) res.push(''); }
     else { buf.push(cleaned); if(hasMarker) flush(true); }
   }
   flush();
-  return res.join('\n').replace(/\n{3,}/g,'\n\n').replace(/^\n+/,'').replace(/\n+$/,'');
+  const result = res.join('\n');
+  return opts.compactLines ? result.replace(/\n{3,}/g,'\n\n').replace(/^\n+/,'').replace(/\n+$/,'') : result;
 }
 
 // ═══ Ruby (visual only) ═══
@@ -330,3 +349,4 @@ window.addEventListener('mouseup',()=>{dg=false;document.body.style.cursor='';do
 </script>
 </body>
 </html>
+
