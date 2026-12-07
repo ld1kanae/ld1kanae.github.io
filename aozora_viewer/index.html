@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="青空文庫の作品を、現代仮名遣いで。変換した言葉はクリック・長押しで原文を確かめられます。">
+  <meta name="theme-color" content="#ffffff">
+  <title>青空文庫を、いまの仮名遣いで。</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="readerHeader">
+    <button class="btn" id="libraryBtn" aria-label="作品を検索">本を探す</button>
+    <div class="work"><h1 id="workTitle">青空文庫</h1><span id="workAuthor"></span></div>
+    <div class="tools">
+      <button class="btn" id="modeBtn" aria-pressed="false" title="本文全体を原文に切り替える">原文</button>
+      <button class="btn" id="infoBtn" aria-label="この本と変換について">ⓘ</button>
+      <div class="zoom"><button id="zoomOut" aria-label="文字を小さく">−</button><span id="zoomVal">100%</span><button id="zoomIn" aria-label="文字を大きく">＋</button></div>
+    </div>
+  </header>
+  <main id="stage">
+    <article id="viewer" tabindex="0" aria-label="小説本文"></article>
+    <div class="state" id="state" role="status" aria-live="polite"><p>本を選んで、読みはじめる。</p><button class="btn" id="startBtn">作品を検索</button></div>
+  </main>
+  <footer id="readerFooter">
+    <span class="pct" id="pct">0%</span>
+    <button class="skip" id="nextCh" aria-label="次の章へ">«</button>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="読む位置">
+    <button class="skip" id="prevCh" aria-label="前の章へ">»</button>
+    <button class="skip" id="topBtn" aria-label="最初に戻る">↦</button>
+  </footer>
+
+  <dialog id="library" aria-labelledby="libraryTitle">
+    <div class="library-head"><a class="brand" href="#">青空文庫 <span>を、いまの仮名遣いで。</span></a><button class="close" id="closeLibrary" aria-label="検索を閉じる">×</button></div>
+    <div class="library-body">
+      <div class="intro"><span class="eyebrow">AOZORA VIEWER</span><h2 id="libraryTitle">言葉の向こうに、<br>物語がある。</h2><p>青空文庫の小説を、現代の仮名遣いで。<br>気になった言葉は、原文にふれながら。</p></div>
+      <form id="searchForm" role="search"><label for="query">作品名・作家名</label><div class="search-box"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="作品名や作家名で探す" autocomplete="off"><button class="btn" type="submit">検索</button></div></form>
+      <div class="quick" aria-label="作家から探す"><button data-query="梶井基次郎">梶井基次郎</button><button data-query="芥川龍之介">芥川龍之介</button><button data-query="太宰治">太宰治</button></div>
+      <p class="search-status" id="searchStatus" role="status" aria-live="polite">作品目録を読み込んでいます…</p>
+      <div id="results" class="results"></div>
+      <button id="moreResults" class="btn more" hidden>続きを表示</button>
+      <p class="library-note">本文は本を開いてから取得します。旧仮名遣いを現代仮名遣いに整えます。語彙・文法・言い回しはそのままです。</p>
+      <p class="attribution">書誌情報：<a href="https://www.aozora.gr.jp/" target="_blank" rel="noopener">青空文庫</a>（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>） · 本文配信：<a href="https://github.com/aozorahack/aozorabunko_text" target="_blank" rel="noopener">aozorahack</a></p>
+    </div>
+  </dialog>
+
+  <dialog id="original" class="small-dialog" aria-labelledby="originalTitle">
+    <div class="dialog-head"><h2 id="originalTitle">もとの言葉</h2><button class="close" id="closeOriginal" aria-label="原文を閉じる">×</button></div>
+    <p id="originalWord" class="original-word"></p><p id="modernWord" class="modern-word"></p><p id="changeKind" class="muted"></p>
+  </dialog>
+  <dialog id="info" class="small-dialog" aria-labelledby="infoTitle">
+    <div class="dialog-head"><h2 id="infoTitle">この本について</h2><button class="close" id="closeInfo" aria-label="本の情報を閉じる">×</button></div>
+    <div id="bookInfo"></div>
+    <p class="muted">印のある言葉は、パソコンではクリック、スマートフォンでは長押しすると原文を表示します。辞書にない表現は原文のままです。</p>
+    <button class="btn" id="reconvertBtn">この本を再変換</button>
+    <details><summary>底本・入力者・校正者など</summary><pre id="credits"></pre></details>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
