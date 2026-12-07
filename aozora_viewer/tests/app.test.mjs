@@ -9,6 +9,7 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
   const html=await fs.readFile(new URL('../index.html',import.meta.url),'utf8');
   const dom=new JSDOM(html,{url:'https://reader.example/aozora_viewer/',pretendToBeVisual:true});
   const {window:w}=dom,doc=w.document,$=id=>doc.getElementById(id);
+  const baseText=el=>{const copy=el.cloneNode(true);for(const rt of copy.querySelectorAll('rt'))rt.remove();return copy.textContent;};
   const css=doc.createElement('style');css.textContent=await fs.readFile(new URL('../style.css',import.meta.url),'utf8');doc.head.append(css);
   for(const key of ['window','document','location','history','localStorage','navigator','HTMLElement','HTMLInputElement'])Object.defineProperty(globalThis,key,{value:w[key],configurable:true});
   globalThis.indexedDB=indexedDB;globalThis.innerWidth=390;globalThis.innerHeight=844;
@@ -19,8 +20,8 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
   const modernBook={...book,id:42,title:'鼻',author:'芥川竜之介',kana:'はな',spelling:'新字新仮名'};
   const source='檸檬\n梶井基次郎\n\n  壓へつけてゐた。宿醉《ふつかよひ》があるやうに。蘇《よみがへ》つて来た。\n\n\n　次の行。\n\t末尾。\n\n底本：創作　檸檬\n入力：高柳典子\n';
   let bodyFetches=0;const calls=[];
-  globalThis.fetch=async url=>{calls.push(String(url));if(String(url)==='./catalog.json.gz')return new Response(gzipSync(JSON.stringify({updated:'2026-12-07',books:[book,modernBook]})));bodyFetches++;return new Response(source);};
-  const waitFor=async condition=>{for(let i=0;i<150;i++){if(condition())return;await new Promise(r=>setTimeout(r,10));}throw new Error('UI did not reach expected state');};
+  globalThis.fetch=async url=>{calls.push(String(url));if(String(url).includes('/dict/'))return new Response(await fs.readFile(new URL('../node_modules/kuromoji/dict/'+String(url).split('/').at(-1),import.meta.url)));if(String(url).includes('rare-readings.json.gz'))return new Response(await fs.readFile(new URL('../rare-readings.json.gz',import.meta.url)));if(String(url)==='./catalog.json.gz')return new Response(gzipSync(JSON.stringify({updated:'2026-12-07',books:[book,modernBook]})));bodyFetches++;return new Response(source);};
+  const waitFor=async condition=>{for(let i=0;i<500;i++){if(condition())return;await new Promise(r=>setTimeout(r,10));}throw new Error('UI did not reach expected state');};
   const pointer=(el,type,pointerType,x=100)=>{const e=new w.MouseEvent(type,{bubbles:true,clientX:x,clientY:100,detail:type==='click'?1:0});Object.defineProperty(e,'pointerType',{value:pointerType});el.dispatchEvent(e);};
   try{
     await import('../app.js?dom-test');await waitFor(()=>doc.querySelector('.book-row'));
@@ -31,8 +32,8 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
     assert.equal($('libraryBtn').getAttribute('aria-label'),'ホーム');assert($('libraryBtn').querySelector('svg'));assert.equal($('libraryBtn').textContent,'');
     $('query').value='梶井 レモン';$('searchForm').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(doc.querySelectorAll('.book-row').length,1);
     doc.querySelector('.book-row').click();await waitFor(()=>$('state').hidden);
-    assert.match($('viewer').textContent,/壓えつけていた/);assert.equal(bodyFetches,1);
-    const paragraphs=[...doc.querySelectorAll('#viewer [data-block]')];assert(paragraphs[0].textContent.startsWith('  壓え'));assert.equal(paragraphs[1].textContent,'');assert.equal(paragraphs[2].textContent,'');assert.equal(paragraphs[3].textContent,'　次の行。');assert.equal(paragraphs[4].textContent,'\t末尾。');
+    assert.equal(doc.querySelector('.work-title rt').textContent,'れもん');assert.match(baseText($('viewer')),/壓えつけていた/);assert.equal(bodyFetches,1);
+    const paragraphs=[...doc.querySelectorAll('#viewer [data-block]')];assert(baseText(paragraphs[0]).startsWith('  壓え'));assert.equal(paragraphs[1].textContent,'');assert.equal(paragraphs[2].textContent,'');assert.equal(paragraphs[3].textContent,'　次の行。');assert.equal(paragraphs[4].textContent,'\t末尾。');
     assert.equal(w.getComputedStyle(paragraphs[0]).whiteSpace,'pre-wrap');assert.equal(parseFloat(w.getComputedStyle(paragraphs[0]).textIndent),0);
     const ruby=doc.querySelector('.ruby-change');assert(ruby);assert.equal(ruby.querySelector('rt').textContent,'ふつかよい');ruby.click();assert.equal($('originalWord').querySelector('rt').textContent,'ふつかよひ');$('closeOriginal').click();
     assert.equal(doc.querySelector('[aria-label="蘇って：原文を表示"] rt').textContent,'よみがえ');
@@ -46,7 +47,8 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
     doc.querySelector('.book-row').click();await waitFor(()=>$('state').hidden);assert.equal(bodyFetches,1,'reopen must use saved raw and translation');
     const reopened=doc.querySelector('button.changed');reopened.click();assert($('original').open,'original remains available for cached content');$('closeOriginal').click();
     assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
-    assert.equal($('rubyBtn').getAttribute('aria-pressed'),'false');$('rubyBtn').click();assert(!doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,true);assert.equal(w.localStorage.getItem('aozora:ruby'),'true');$('rubyBtn').click();assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
-    assert(calls.every(url=>url==='./catalog.json.gz'||url.startsWith('https://raw.githubusercontent.com/aozorahack/aozorabunko_text/')));
+    assert.equal(w.getComputedStyle(doc.querySelector('#viewer rt')).visibility,'hidden');assert.notEqual(w.getComputedStyle(doc.querySelector('#viewer rt')).display,'none');$('viewer').scrollLeft=-123;
+    assert.equal($('rubyBtn').getAttribute('aria-pressed'),'false');$('rubyBtn').click();assert(!doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,true);assert.equal(w.getComputedStyle(doc.querySelector('#viewer rt')).visibility,'visible');await new Promise(r=>setTimeout(r,40));assert.equal($('viewer').scrollLeft,-123,'ruby toggle must preserve the exact scroll position');assert.equal(w.localStorage.getItem('aozora:ruby'),'true');$('rubyBtn').click();assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
+    assert(calls.every(url=>url==='./catalog.json.gz'||url.startsWith('https://raw.githubusercontent.com/aozorahack/aozorabunko_text/')||url.startsWith('https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/')||url.endsWith('/rare-readings.json.gz')));
   }finally{w.close();}
 });

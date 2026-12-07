@@ -49,7 +49,8 @@ export function parseAozora(raw) {
           if (from < 0) {
             from = text.length;
             const isHan = han.test(text.at(-1) || '');
-            while (from > 0 && (isHan ? han : kana).test(text[from - 1])) from--;
+            const previousEnd=ruby.at(-1)?.end||0;
+            while (from > previousEnd && (isHan ? han : kana).test(text[from - 1])) from--;
           }
           if (from < text.length) ruby.push({start:from, end:text.length, reading:line.slice(i+1,j)});
           explicit = -1; i = j + 1; continue;

@@ -100,3 +100,8 @@ test('geminated verbs and adverbs from the test works are modernized',()=>{
   for(const [a,b] of cases)assert.equal(text(a),b,a);
   for(const s of ['つたえる','つくえ','あつい','美しいつた','かつて','つつじ','つかむ'])assert.equal(text(s),s,s);
 });
+
+test('adjacent source ruby annotations do not consume the preceding annotated word',()=>{
+  const p=parseAozora('題\n著者\n\n晝間《ひるま》見《み》る。檸檬《れもん》色《いろ》。\n底本：本');
+  assert.deepEqual(p.blocks[0].ruby.map(r=>[p.blocks[0].text.slice(r.start,r.end),r.reading]),[['晝間','ひるま'],['見','み'],['檸檬','れもん'],['色','いろ']]);
+});

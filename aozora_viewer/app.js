@@ -1,5 +1,6 @@
-import {VERSION,convert,convertBlock,parseAozora,sourceURL,searchBooks} from './engine.js';
+import {VERSION,convert,convertBlock,sourceURL,searchBooks} from './engine.js';
 import {cacheGet,cachePut,cacheDelete,storage} from './cache.js';
+import {transformText} from './transform.js';
 
 const $=id=>document.getElementById(id);
 const viewer=$('viewer'), library=$('library');
@@ -108,12 +109,10 @@ function ensureWorker(){
   return worker;
 }
 async function transform(raw,book){
-  try{return await new Promise((resolve,reject)=>{const w=ensureWorker(),id=++jobId;const timer=setTimeout(()=>{jobs.delete(id);reject(new Error('変換処理がタイムアウトしました。'));},45000);jobs.set(id,{resolve,reject,timer});w.postMessage({id,raw,book});});}
+  try{return await new Promise((resolve,reject)=>{const w=ensureWorker(),id=++jobId;const timer=setTimeout(()=>{jobs.delete(id);reject(new Error('変換処理がタイムアウトしました。'));},120000);jobs.set(id,{resolve,reject,timer});w.postMessage({id,raw,book});});}
   catch {
     // Module workers can be disabled by browser settings. Still read locally.
-    const parsed=parseAozora(raw),out=[];
-    for(let i=0;i<parsed.blocks.length;i++){out.push(convertBlock(parsed.blocks[i],book));if(i%30===0)await nextFrame();}
-    return {version:VERSION,blocks:out,credits:parsed.credits};
+    return transformText(raw,book,nextFrame);
   }
 }
 async function openBook(id,{refresh=false}={}){
@@ -136,7 +135,7 @@ async function openBook(id,{refresh=false}={}){
         try{const response=await fetch(sourceURL(book),{signal:controller.signal});if(!response.ok)throw new Error(response.status===404?'この作品の本文は配信元のミラーにまだありません。図書カードから原文を読めます。':'本文を取得できませんでした。通信状態を確認して再試行してください。');raw=new TextDecoder(book.encoding?.toLowerCase().includes('utf')?'utf-8':'shift_jis').decode(await response.arrayBuffer());}
         finally{clearTimeout(timeout);}
       }
-      if(epoch!==loadEpoch)return;state('仮名遣いを整えています…');
+      if(epoch!==loadEpoch)return;state('仮名遣いとルビを整えています…');
       const converted=await transform(raw,book);if(epoch!==loadEpoch)return;
       if(!converted.blocks.length)throw new Error('本文を読み取れませんでした。');
       record={...converted,id:book.id,sourceKey,raw,savedAt:Date.now()};saved=await cachePut(record);
@@ -157,7 +156,7 @@ async function openBook(id,{refresh=false}={}){
 
 function appendSource(parent,block,start,end,modernReadings=false){
   let pos=start;
-  for(const r of block.ruby.filter(r=>r.start>=start&&r.end<=end)){
+  for(const r of block.ruby.filter(r=>(modernReadings||!r.automatic)&&r.start>=start&&r.end<=end)){
     parent.append(document.createTextNode(block.text.slice(pos,r.start)));
     const ruby=document.createElement('ruby');ruby.append(document.createTextNode(block.text.slice(r.start,r.end)));const rt=document.createElement('rt');rt.textContent=modernReadings?(r.modern??r.reading):r.reading;ruby.append(rt);
     if(modernReadings&&r.modern&&r.modern!==r.reading){ruby.className='changed ruby-change';ruby.tabIndex=0;ruby.setAttribute('role','button');ruby.setAttribute('aria-label',r.modern+'：元のルビを表示');registerOriginal(ruby,{block,ruby:r});}
@@ -184,7 +183,7 @@ function appendConverted(parent,block){
 }
 async function render(){
   const epoch=++renderEpoch, frag=document.createDocumentFragment(),book=active,content=record;
-  const title=document.createElement('h1');title.className='work-title';appendConverted(title,convertBlock({text:book.title,ruby:[],notes:[]},book));frag.append(title);
+  const title=document.createElement('h1');title.className='work-title';appendConverted(title,content.titleBlock||convertBlock({text:book.title,ruby:[],notes:[]},book));frag.append(title);
   const author=document.createElement('p');author.className='author';author.textContent=book.author;frag.append(author);
   for(let bi=0;bi<content.blocks.length;bi++){
     const block=content.blocks[bi],p=document.createElement(block.heading?'h2':'p');p.dataset.block=bi;block.index=bi;
@@ -221,7 +220,7 @@ $('moreResults').onclick=appendResults;
 $('zoomOut').onclick=()=>{if(scaleIdx>0){scaleIdx--;applyScale();}};$('zoomIn').onclick=()=>{if(scaleIdx<scales.length-1){scaleIdx++;applyScale();}};
 $('infoBtn').onclick=showInfo;$('closeOriginal').onclick=()=>$('original').close();$('closeInfo').onclick=()=>$('info').close();
 $('settingsBtn').onclick=()=>{$('settings').showModal();wake();};$('closeSettings').onclick=()=>$('settings').close();
-function setRubyVisible(value){const i=anchorIndex();showRuby=value;$('rubyToggle').checked=showRuby;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);updateRubyButton();requestAnimationFrame(()=>{if(ready){detectSign();alignTo(blocks[i]);updateUI();}});}
+function setRubyVisible(value){showRuby=value;$('rubyToggle').checked=showRuby;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);updateRubyButton();}
 $('rubyToggle').onchange=()=>setRubyVisible($('rubyToggle').checked);
 $('rubyBtn').onclick=()=>setRubyVisible(!showRuby);
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};

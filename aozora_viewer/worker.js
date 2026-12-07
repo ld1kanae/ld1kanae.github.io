@@ -1,8 +1,6 @@
-import {convertBlock,parseAozora,VERSION} from './engine.js';
-self.onmessage = ({data})=>{
+import {transformText} from './transform.js';
+self.onmessage = async ({data})=>{
   try {
-    const parsed=parseAozora(data.raw);
-    const blocks=parsed.blocks.map(block=>convertBlock(block,data.book));
-    self.postMessage({id:data.id,version:VERSION,blocks,credits:parsed.credits});
+    self.postMessage({id:data.id,...await transformText(data.raw,data.book)});
   } catch (error) {self.postMessage({id:data.id,error:error.message});}
 };

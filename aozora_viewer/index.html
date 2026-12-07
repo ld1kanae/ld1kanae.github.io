@@ -43,6 +43,7 @@
       <button id="moreResults" class="btn more" hidden>続きを表示</button>
       <p class="library-note">本文は本を開いてから取得します。旧仮名遣いを現代仮名遣いに整えます。語彙・文法・言い回しはそのままです。</p>
       <p class="attribution">書誌情報：<a href="https://www.aozora.gr.jp/" target="_blank" rel="noopener">青空文庫</a>（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>） · 本文配信：<a href="https://github.com/aozorahack/aozorabunko_text" target="_blank" rel="noopener">aozorahack</a></p>
+      <p class="attribution">自動ルビ辞書：<a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project" target="_blank" rel="noopener">JMdict / EDRDG</a>（<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-SA 4.0</a>・読みの抽出・加工） · <a href="./vendor/JMdict-NOTICE.txt" target="_blank" rel="noopener">辞書の出典</a></p>
     </div>
   </dialog>
 
@@ -54,6 +55,7 @@
     <div class="dialog-head"><h2 id="infoTitle">この本について</h2><button class="close" id="closeInfo" aria-label="本の情報を閉じる">×</button></div>
     <div id="bookInfo"></div>
     <p class="muted">印のある言葉は、パソコンではクリック、スマートフォンでは長押しすると原文を表示します。辞書にない表現は原文のままです。</p>
+    <p class="muted">原文のルビを優先し、常用漢字以外を含む語に自動ルビを補います。辞書で読みを判定できない語には追加しません。</p>
     <button class="btn" id="reconvertBtn">この本を再変換</button>
     <details><summary>底本・入力者・校正者など</summary><pre id="credits"></pre></details>
   </dialog>
