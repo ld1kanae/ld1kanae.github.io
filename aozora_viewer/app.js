@@ -89,7 +89,7 @@ function appendResults(){
     const title=document.createElement('span');title.className='book-title';title.textContent=displayTitle(book);copy.append(title);
     const meta=document.createElement('span');meta.className='book-meta';meta.textContent=book.author+(book.subtitle?' / '+book.subtitle:'');
     const last=recent.find(x=>x.id===book.id);if(last){const badge=document.createElementNS('http://www.w3.org/2000/svg','svg');badge.setAttribute('viewBox','0 0 24 24');badge.setAttribute('class','bookmark');badge.setAttribute('role','img');badge.setAttribute('aria-label','しおり');const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d','M6 3h12v18l-6-4-6 4Z');badge.append(shape);meta.append(badge);}
-    copy.append(meta);const arrow=document.createElement('span');arrow.className='arrow';arrow.textContent='←';arrow.ariaHidden='true';b.append(copy,arrow);
+    copy.append(meta);b.append(copy);
     b.onclick=()=>navigate(book.id);frag.append(b);
   }
   shown+=40;$('results').append(frag);$('moreResults').hidden=shown>=searchMatches.length;
