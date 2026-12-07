@@ -18,6 +18,19 @@ function activateOriginal(event){
 let renderEpoch=0, loadEpoch=0, controller=null, idleTimer, saveTimer, searchTimer, toastTimer;
 let blocks=[], chapters=[], searchMatches=[], shown=0;
 let recent=storage.get('recent',[]), scaleIdx=storage.get('scale',3);
+const savedFavorites=storage.get('favorites',[]);
+let favorites=Array.isArray(savedFavorites)?[...new Set(savedFavorites.filter(Number.isSafeInteger))]:[],favoriteOnly=false;
+const starPath='m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z';
+function updateFavoriteButton(button,book){
+  const selected=favorites.includes(book.id),action=selected?'お気に入りから解除':'お気に入りに追加';
+  button.dataset.favorite=book.id;button.setAttribute('aria-pressed',String(selected));button.setAttribute('aria-label',button.id==='favoriteBtn'?action:displayTitle(book)+'を'+action);button.title=action;button.disabled=false;
+}
+function toggleFavorite(book){
+  favorites=favorites.includes(book.id)?favorites.filter(id=>id!==book.id):[book.id,...favorites];
+  if(!storage.set('favorites',favorites))toast('この端末にお気に入りを保存できませんでした。');
+  if(active)updateFavoriteButton($('favoriteBtn'),active);
+  if(library.open)runSearch();
+}
 let showRuby=storage.get('ruby',true)!==false;
 document.body.classList.toggle('hide-ruby',!showRuby);$('rubyToggle').checked=showRuby;
 function updateRubyButton(){const label=showRuby?'ルビを非表示':'ルビを表示';$('rubyBtn').setAttribute('aria-pressed',String(showRuby));$('rubyBtn').setAttribute('aria-label',label);$('rubyBtn').title=label;}
@@ -75,14 +88,16 @@ async function showLibrary(){
 function runSearch(){
   if(!catalog)return;
   const q=$('query').value.trim();
-  if(q){searchMatches=searchBooks(catalog.books,q);$('searchStatus').textContent=`${searchMatches.length.toLocaleString()}作品 · 作品目録 ${catalog.updated}`;}
+  const scope=favoriteOnly?favorites.map(id=>catalog.books.find(b=>b.id===id)).filter(Boolean):catalog.books;
+  if(q){searchMatches=searchBooks(scope,q);$('searchStatus').textContent=(favoriteOnly?'お気に入り · ':'')+`${searchMatches.length.toLocaleString()}作品 · 作品目録 ${catalog.updated}`;}
+  else if(favoriteOnly){searchMatches=scope;$('searchStatus').textContent='お気に入り · '+scope.length.toLocaleString()+'作品';}
   else{
     const recentIds=new Set(recent.map(x=>x.id));
     searchMatches=[...recent.map(x=>catalog.books.find(b=>b.id===x.id)).filter(Boolean),...catalog.books.filter(b=>!recentIds.has(b.id))];
     $('searchStatus').textContent='作品一覧 · '+catalog.books.length.toLocaleString()+'作品';
   }
   shown=0;$('results').replaceChildren();appendResults();
-  if(!searchMatches.length)$('searchStatus').textContent='該当する作品がありません。作品名・作家名で検索できます。';
+  if(!searchMatches.length)$('searchStatus').textContent=favoriteOnly&&!q?'お気に入りはまだありません。作品の星アイコンから登録できます。':'該当する作品がありません。作品名・作家名で検索できます。';
 }
 function appendResults(){
   const frag=document.createDocumentFragment();
@@ -93,7 +108,11 @@ function appendResults(){
     const meta=document.createElement('span');meta.className='book-meta';meta.textContent=book.author+(book.subtitle?' / '+book.subtitle:'');
     const last=recent.find(x=>x.id===book.id);if(last){const badge=document.createElementNS('http://www.w3.org/2000/svg','svg');badge.setAttribute('viewBox','0 0 24 24');badge.setAttribute('class','bookmark');badge.setAttribute('role','img');badge.setAttribute('aria-label','しおり');const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d','M6 3h12v18l-6-4-6 4Z');badge.append(shape);meta.append(badge);}
     copy.append(meta);b.append(copy);
-    b.onclick=()=>navigate(book.id);frag.append(b);
+    b.onclick=()=>navigate(book.id);
+    const item=document.createElement('div');item.className='book-item';
+    const favorite=document.createElement('button');favorite.type='button';favorite.className='btn icon-btn favorite-toggle';
+    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',starPath);icon.append(path);favorite.append(icon);updateFavoriteButton(favorite,book);favorite.onclick=()=>toggleFavorite(book);
+    item.append(b,favorite);frag.append(item);
   }
   shown+=40;$('results').append(frag);$('moreResults').hidden=shown>=searchMatches.length;
 }
@@ -121,7 +140,7 @@ async function openBook(id,{refresh=false}={}){
   try{
     await getCatalog();if(epoch!==loadEpoch)return;
     const book=catalog.books.find(b=>b.id===Number(id));if(!book)throw new Error('この作品は目録にありません。');
-    active=book;record=null;
+    active=book;record=null;updateFavoriteButton($('favoriteBtn'),book);
     $('workTitle').textContent=displayTitle(book);$('workAuthor').textContent=book.author;document.title=displayTitle(book)+' ― '+book.author+' | 青空ビューワー';
     let cached=refresh?undefined:await cacheGet(book.id);if(epoch!==loadEpoch)return;
     const sourceKey=book.path+'@'+book.updated;
@@ -223,6 +242,9 @@ $('settingsBtn').onclick=()=>{$('settings').showModal();wake();};$('closeSetting
 function setRubyVisible(value){showRuby=value;$('rubyToggle').checked=showRuby;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);updateRubyButton();}
 $('rubyToggle').onchange=()=>setRubyVisible($('rubyToggle').checked);
 $('rubyBtn').onclick=()=>setRubyVisible(!showRuby);
+$('favoriteBtn').onclick=()=>{if(active)toggleFavorite(active);};
+function setFavoriteFilter(value){favoriteOnly=value;$('favoritesFilter').setAttribute('aria-pressed',String(value));$('allBooksFilter').setAttribute('aria-pressed',String(!value));runSearch();}
+$('favoritesFilter').onclick=()=>setFavoriteFilter(true);$('allBooksFilter').onclick=()=>setFavoriteFilter(false);
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};
 for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){if(d===$('original')&&Date.now()<ignoreOriginalBackdropUntil)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
 $('topBtn').onclick=()=>glideTo(0);

@@ -16,6 +16,7 @@
     <button class="btn icon-btn" id="libraryBtn" aria-label="ホーム" title="ホーム"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5.5 9v12h5v-7h3v7h5V9"/></svg></button>
     <div class="work"><h1 id="workTitle">青空ビューワー</h1><span id="workAuthor"></span></div>
     <div class="tools">
+      <button class="btn icon-btn favorite-toggle" id="favoriteBtn" aria-label="お気に入りに追加" aria-pressed="false" title="お気に入りに追加" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z"/></svg></button>
       <button class="btn icon-btn" id="rubyBtn" aria-label="ルビを非表示" aria-pressed="true" title="ルビを非表示"><svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="7" text-anchor="middle" font-size="8">あ</text><text x="12" y="21" text-anchor="middle" font-size="15">漢</text></svg></button>
       <button class="btn" id="infoBtn" aria-label="この本と変換について">ⓘ</button>
       <div class="zoom"><button id="zoomOut" aria-label="文字を小さく">−</button><span id="zoomVal">100%</span><button id="zoomIn" aria-label="文字を大きく">＋</button></div>
@@ -38,6 +39,7 @@
     <div class="library-body">
       <form id="searchForm" role="search"><label for="query">作品名・作家名</label><div class="search-box"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="作品名や作家名で探す" autocomplete="off"><button class="btn" type="submit">検索</button></div></form>
       <div class="quick" aria-label="作家から探す"><button data-query="梶井基次郎">梶井基次郎</button><button data-query="芥川龍之介">芥川龍之介</button><button data-query="太宰治">太宰治</button></div>
+      <div class="library-filters" aria-label="作品の表示"><button class="btn" id="allBooksFilter" aria-pressed="true">すべて</button><button class="btn" id="favoritesFilter" aria-pressed="false">お気に入り</button></div>
       <p class="search-status" id="searchStatus" role="status" aria-live="polite">作品目録を読み込んでいます…</p>
       <div id="results" class="results"></div>
       <button id="moreResults" class="btn more" hidden>続きを表示</button>

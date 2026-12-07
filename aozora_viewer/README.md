@@ -40,7 +40,7 @@ node --test tests/*.test.mjs
 node scripts/audit-corpus.mjs
 ```
 
-`audit-corpus.mjs` は指定3作家の11作品17ファイルを必要に応じて一時ディレクトリへ取得する。本文はGitに含めず、全段落の原文再構成・オフセット・出典情報保持を検査し、変更の文脈を `TEST_REPORT.md` に記録する。既存の検証用本文を使う場合は `AOZORA_CORPUS_DIR=/path/to/corpus` を指定する。
+`audit-corpus.mjs` は4作家の12作品19ファイルを必要に応じて一時ディレクトリへ取得する。本文はGitに含めず、全段落の原文再構成・オフセット・出典情報保持を検査し、変更の文脈を `TEST_REPORT.md` に記録する。既存の検証用本文を使う場合は `AOZORA_CORPUS_DIR=/path/to/corpus` を指定する。
 
 目録を更新する場合：`python3 scripts/update_catalog.py`。本文の取り込み・翻訳は行わない。配信用の `catalog.json.gz` と確認用の `catalog.json`（Git対象外）を生成する。ブラウザで目録を展開するため、DecompressionStreamに対応したブラウザを使用する。外字表を再生成する場合：`python3 scripts/build_gaiji.py`。辞書を変更したら `rules.js` の `VERSION` と `sw.js` のキャッシュ名を更新し、回帰検査と全文検査を実行する。
 
@@ -64,4 +64,14 @@ node scripts/audit-corpus.mjs
 
 読みは端末内でkuromoji 0.1.2 / IPADICを用いて解析する。必要な場合だけバージョン固定のjsDelivr辞書を取得し、圧縮辞書をCache APIに保存する。小説本文を解析サーバーへ送信しない。JMdictから抽出した28,627語の補助辞書も使用する。補助辞書は`rare-readings.json.gz`、再生成は`scripts/build-rare-readings.py`。出典とライセンスは`vendor/`内に収録。自動ルビも変換済み本文とともにIndexedDBへ保存する。読みを判定できない未知語には、読みを作らず追加を保留する。自動判定の読みの正確性を保証するものではない。
 
-`AOZORA_CORPUS_DIR=/path/to/corpus node scripts/audit-ruby.mjs`で17ファイルを検証し、`AUTO_RUBY_REPORT.md`へ出力する。ルビの原文優先、常用漢字の除外、送り仮名、原文位置、本文・空行の保持を検査する。
+`AOZORA_CORPUS_DIR=/path/to/corpus node scripts/audit-ruby.mjs`で19ファイルを検証し、`AUTO_RUBY_REPORT.md`へ出力する。ルビの原文優先、常用漢字の除外、送り仮名、原文位置、本文・空行の保持を検査する。
+
+## お気に入り
+
+作品一覧の星アイコン、または本文上部の星アイコンで登録・解除する。ホームの「お気に入り」で登録作品だけを表示し、その範囲で検索できる。作品IDを端末のlocalStorageに保存する。本文のキャッシュや読書履歴とは別に保持する。
+
+## 山月記のルビ検証
+
+青空文庫の中島敦『山月記』旧字旧仮名版（623）と新字新仮名版（624）を追加した。原文で同じ読みを示す一字も、送り仮名の先頭や後続助詞の条件を照合して再登場時の読みを補う。既存ルビを優先し、異なる読みを無条件に統合しない。文学作品の確認済みの読みと文脈は`reading-hints.js`、旧仮名ルビの対応は`ruby-rules.js`に記録する。
+
+漢詩部分は大阪市立中央図書館のレファレンス回答（[国立国会図書館レファレンス協同データベース](https://crd.ndl.go.jp/reference/entry/index.php?id=1000066319)）が紹介する読みも参照した。漢詩の文字順や本文そのものは変更しない。`tests/sangetsuki.test.mjs`に手書きの期待値を置き、`AUTO_RUBY_REPORT.md`に全文実行結果を記録する。

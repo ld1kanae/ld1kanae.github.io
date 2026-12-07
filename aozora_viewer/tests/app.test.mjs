@@ -29,10 +29,15 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
     assert(!$('results').textContent.includes('旧字旧仮名'));assert(!$('results').textContent.includes('新字新仮名'));
     assert($('settingsBtn').closest('#library'));assert(!$('readerHeader').querySelector('#settingsBtn'));assert.equal($('modeBtn'),null);
     assert.equal($('rubyBtn').nextElementSibling,$('infoBtn'));
+    assert.equal($('favoriteBtn').disabled,true);
+    const star=doc.querySelector('[data-favorite="46349"]');star.click();assert.equal(bodyFetches,0,'favoriting a work must not open or fetch it');assert.deepEqual(JSON.parse(w.localStorage.getItem('aozora:favorites')),[46349]);assert.equal(doc.querySelector('[data-favorite="46349"]').getAttribute('aria-pressed'),'true');
+    $('favoritesFilter').click();assert.equal(doc.querySelectorAll('.book-row').length,1);assert.equal($('favoritesFilter').getAttribute('aria-pressed'),'true');
+    $('query').value='鼻';$('searchForm').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(doc.querySelectorAll('.book-row').length,0,'search stays within favorites');$('query').value='';$('allBooksFilter').click();assert.equal(doc.querySelectorAll('.book-row').length,2);
+
     assert.equal($('libraryBtn').getAttribute('aria-label'),'ホーム');assert($('libraryBtn').querySelector('svg'));assert.equal($('libraryBtn').textContent,'');
     $('query').value='梶井 レモン';$('searchForm').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(doc.querySelectorAll('.book-row').length,1);
     doc.querySelector('.book-row').click();await waitFor(()=>$('state').hidden);
-    assert.equal(doc.querySelector('.work-title rt').textContent,'れもん');assert.match(baseText($('viewer')),/壓えつけていた/);assert.equal(bodyFetches,1);
+    assert.equal(doc.querySelector('.work-title rt').textContent,'れもん');assert.match(baseText($('viewer')),/壓えつけていた/);assert.equal(bodyFetches,1);assert.equal($('favoriteBtn').getAttribute('aria-pressed'),'true');$('favoriteBtn').click();assert.deepEqual(JSON.parse(w.localStorage.getItem('aozora:favorites')),[]);$('favoriteBtn').click();assert.deepEqual(JSON.parse(w.localStorage.getItem('aozora:favorites')),[46349]);
     const paragraphs=[...doc.querySelectorAll('#viewer [data-block]')];assert(baseText(paragraphs[0]).startsWith('  壓え'));assert.equal(paragraphs[1].textContent,'');assert.equal(paragraphs[2].textContent,'');assert.equal(paragraphs[3].textContent,'　次の行。');assert.equal(paragraphs[4].textContent,'\t末尾。');
     assert.equal(w.getComputedStyle(paragraphs[0]).whiteSpace,'pre-wrap');assert.equal(parseFloat(w.getComputedStyle(paragraphs[0]).textIndent),0);
     const ruby=doc.querySelector('.ruby-change');assert(ruby);assert.equal(ruby.querySelector('rt').textContent,'ふつかよい');ruby.click();assert.equal($('originalWord').querySelector('rt').textContent,'ふつかよひ');$('closeOriginal').click();
@@ -49,6 +54,7 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
     assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
     assert.equal(w.getComputedStyle(doc.querySelector('#viewer rt')).visibility,'hidden');assert.notEqual(w.getComputedStyle(doc.querySelector('#viewer rt')).display,'none');$('viewer').scrollLeft=-123;
     assert.equal($('rubyBtn').getAttribute('aria-pressed'),'false');$('rubyBtn').click();assert(!doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,true);assert.equal(w.getComputedStyle(doc.querySelector('#viewer rt')).visibility,'visible');await new Promise(r=>setTimeout(r,40));assert.equal($('viewer').scrollLeft,-123,'ruby toggle must preserve the exact scroll position');assert.equal(w.localStorage.getItem('aozora:ruby'),'true');$('rubyBtn').click();assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
+    $('libraryBtn').click();await waitFor(()=>$('library').open);$('query').value='';$('favoritesFilter').click();assert.equal(doc.querySelectorAll('.book-row').length,1);doc.querySelector('#results .favorite-toggle').click();assert.equal(doc.querySelectorAll('.book-row').length,0);assert.match($('searchStatus').textContent,/お気に入りはまだありません/);assert.equal($('favoriteBtn').getAttribute('aria-pressed'),'false');assert.deepEqual(JSON.parse(w.localStorage.getItem('aozora:favorites')),[]);
     assert(calls.every(url=>url==='./catalog.json.gz'||url.startsWith('https://raw.githubusercontent.com/aozorahack/aozorabunko_text/')||url.startsWith('https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/')||url.endsWith('/rare-readings.json.gz')));
   }finally{w.close();}
 });

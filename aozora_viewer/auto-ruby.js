@@ -1,9 +1,10 @@
 import {JOYO} from './joyo.js';
 import {CHARACTER_MAP} from './rules.js';
+import {READING_WORDS,READING_CONTEXTS} from './reading-hints.js';
 
 const ideograph=/\p{Unified_Ideograph}/u;
 const hanRun=/[\p{Unified_Ideograph}々〆]+|[^\p{Unified_Ideograph}々〆]+/gu;
-const hiragana=s=>s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+const hiragana=s=>{let out='';for(const c of s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60))){const previous=out.at(-1);if(/[ぁ-ゖ]/u.test(previous||'')&&(c==='ゝ'||c==='ゞ'))out+=c==='ゞ'?(previous+'゙').normalize('NFC'):previous;else out+=c;}return out;};
 const normalize=s=>[...s].map(c=>CHARACTER_MAP[c]||c).join('');
 export const hasNonJoyo=s=>[...s].some(c=>ideograph.test(c)&&!JOYO.has(c));
 let tokenizerPromise;
@@ -53,15 +54,28 @@ function readingParts(surface,reading){
   return parts.filter(p=>ideograph.test(p[0])).map(p=>({start:p.index,end:p.index+p[0].length,reading:match[capture++]}));
 }
 
-export function addAutomaticRuby(block,tokenizer,rareReadings=new Map()){
+export function addAutomaticRuby(block,tokenizer,rareReadings=new Map(),sourceReadings=new Map()){
   if(!hasNonJoyo(block.text))return block;
   const {text,positions}=analysisText(block),ruby=[...block.ruby];
-  // Historical okurigana in the reviewed 檸檬 editions. Readings include
-  // sounds omitted from the written okurigana; never change the body itself.
-  for(const [pattern,reading] of [[/壓(?=[へえ])/gu,'おさ'],[/賑(?=か[なにでだっ])/gu,'にぎや'],[/轉(?=し[たて])/gu,'ころが']]){
+  for(const [pattern,reading] of READING_CONTEXTS){
     for(const match of block.text.matchAll(pattern)){
       const start=match.index,end=start+match[0].length;
       if(!ruby.some(r=>r.start<end&&r.end>start))ruby.push({start,end,reading,modern:reading,automatic:true});
+    }
+  }
+  // Original one-character readings take priority over a tokenizer's homonym.
+  // Reuse the same okurigana context, and do not split a larger Han compound.
+  for(const [base,hints] of sourceReadings){
+    let start=block.text.indexOf(base);
+    while(start>=0){
+      const end=start+base.length;
+      const following=block.text.slice(end).match(/^[ぁ-ゖ]+/u)?.[0]||'';
+      const candidates=hints.filter(h=>h.okurigana?following.startsWith(h.okurigana):(!following||/^[はがをにとのもへでや]/u.test(following)));
+      const readings=new Set(candidates.map(h=>h.reading));
+      if(readings.size===1&&!ideograph.test(block.text[start-1]||'')&&!ideograph.test(block.text[end]||'')&&!ruby.some(r=>r.start<end&&r.end>start)){
+        const reading=[...readings][0];ruby.push({start,end,reading,modern:reading,automatic:true});
+      }
+      start=block.text.indexOf(base,end);
     }
   }
   function addPart(offset,part){
@@ -77,7 +91,7 @@ export function addAutomaticRuby(block,tokenizer,rareReadings=new Map()){
     for(let end=Math.min(block.text.length,i+24);end>i;end--){
       const source=block.text.slice(i,end),reading=rareReadings.get(source);
       if(!reading)continue;
-      if([...source].length===1&&((i>0&&/[\p{Unified_Ideograph}\p{Script=Hiragana}]/u.test(block.text[i-1]))||/[\p{Unified_Ideograph}\p{Script=Hiragana}]/u.test(block.text[end]||'')))continue;
+      if([...source].length===1&&(ideograph.test(block.text[i-1]||'')||ideograph.test(block.text[end]||'')||(/[ぁ-ゖ]/u.test(block.text[end]||'')&&!/^[はがをにとのもへでや]/u.test(block.text.slice(end)))))continue;
       found={end,source,reading};break;
     }
     if(!found){i+=String.fromCodePoint(block.text.codePointAt(i)).length;continue;}
@@ -108,19 +122,28 @@ export function addAutomaticRuby(block,tokenizer,rareReadings=new Map()){
 export async function addAutomaticRubyToBlocks(blocks,yieldControl=()=>Promise.resolve()){
   const needsRuby=b=>[...b.text.matchAll(/\p{Unified_Ideograph}/gu)].some(m=>!JOYO.has(m[0])&&!b.ruby.some(r=>r.start<=m.index&&r.end>m.index));
   if(!blocks.some(needsRuby))return blocks;
-  const rareReadings=new Map(await getRareReadings());
+  const rareReadings=new Map([...await getRareReadings(),...READING_WORDS]);
   // Reuse an unambiguous original reading elsewhere in the same work. This
   // also covers fictional names absent from a general-purpose dictionary.
-  const originalReadings=new Map();
+  const originalReadings=new Map(),sourceReadings=new Map();
   for(const b of blocks)for(const r of b.ruby.filter(r=>!r.automatic)){
     const base=b.text.slice(r.start,r.end);
-    if([...base].length<2||!hasNonJoyo(base)||!/^[\p{Unified_Ideograph}々〆]+$/u.test(base))continue;
+    if(!hasNonJoyo(base)||!/^[\p{Unified_Ideograph}々〆]+$/u.test(base))continue;
     const reading=hiragana(r.modern??r.reading);
+    if([...base].length===1){
+      const following=b.text.slice(r.end).match(/^[ぁ-ゖ]+/u)?.[0]||'';
+      const okurigana=/^[はがをにとのもへでや]/u.test(following)?'':following.slice(0,1);
+      // A following particle does not belong to a noun reading. For inflected
+      // stems, require the same first okurigana instead of a bare-kanji match.
+      if(!sourceReadings.has(base))sourceReadings.set(base,[]);
+      sourceReadings.get(base).push({reading,okurigana});
+      continue;
+    }
     if(!originalReadings.has(base))originalReadings.set(base,new Set());
     originalReadings.get(base).add(reading);
   }
   for(const [base,readings] of originalReadings)if(readings.size===1)rareReadings.set(base,[...readings][0]);
-  const supplemented=blocks.map(b=>addAutomaticRuby(b,null,rareReadings));
+  const supplemented=blocks.map(b=>addAutomaticRuby(b,null,rareReadings,sourceReadings));
   if(!supplemented.some(needsRuby))return supplemented;
   const tokenizer=await getReadingTokenizer(),out=[];
   for(let i=0;i<supplemented.length;i++){const b=supplemented[i];out.push(needsRuby(b)?addAutomaticRuby(b,tokenizer):b);if(i%30===0)await yieldControl();}

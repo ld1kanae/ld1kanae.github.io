@@ -19,7 +19,7 @@ globalThis.fetch=async url=>{
 const corpus=process.env.AOZORA_CORPUS_DIR||await fs.mkdtemp(path.join(os.tmpdir(),'aozora-ruby-'));
 await fs.mkdir(corpus,{recursive:true});
 const catalog=JSON.parse(gunzipSync(await fs.readFile(new URL('catalog.json.gz',root))));
-const ids=[46349,424,47552,427,419,128,127,42,92,169,43016,1567,270,275,98,24453,43017];
+const ids=[46349,424,47552,427,419,128,127,42,92,169,43016,1567,270,275,98,24453,43017,623,624];
 const results=[],examples=new Map();
 for(const id of ids){
   const book=catalog.books.find(b=>b.id===id),dest=path.join(corpus,String(id).padStart(6,'0')+'.txt');
@@ -35,7 +35,7 @@ for(const id of ids){
   }
   results.push({id,title:book.title,added,remaining});
 }
-let md=`# 自動ルビの検証\n\n変換規則: ${VERSION}\n\n3作家11作品17ファイルで実行。原文の本文・ルビ・空行が保持され、自動ルビが常用漢字以外を含む範囲だけに追加されること、ルビ範囲が重ならないことを自動検査した。読みの全件を人手で校訂した記録ではない。未付与は、原文にも辞書にも採用できる読みがない箇所の漢字出現数。\n\n|作品ID|作品|自動追加ルビ|未付与漢字|\n|---:|---|---:|---:|\n`;
+let md=`# 自動ルビの検証\n\n変換規則: ${VERSION}\n\n4作家12作品19ファイルで実行。原文の本文・ルビ・空行が保持され、自動ルビが常用漢字以外を含む範囲だけに追加されること、ルビ範囲が重ならないことを自動検査した。読みの全件を人手で校訂した記録ではない。未付与は、原文にも辞書にも採用できる読みがない箇所の漢字出現数。\n\n|作品ID|作品|自動追加ルビ|未付与漢字|\n|---:|---|---:|---:|\n`;
 for(const r of results)md+=`|${r.id}|${r.title}|${r.added}|${r.remaining}|\n`;
 md+='\n## 自動追加された語と読み\n\n実行結果の一覧。原文から追加した固有名詞の読みも含む。\n\n|語|読み|作品ID|文脈|\n|---|---|---:|---|\n';
 const escape=s=>s.replace(/\|/g,'\\|').replace(/[\r\n]/g,' ');
