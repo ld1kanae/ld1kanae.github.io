@@ -13,13 +13,13 @@ export function parseAozora(raw) {
   let start = 0;
   const separators = lines.map((s, i) => /^-{10,}$/.test(s.trim()) ? i : -1).filter(i => i >= 0);
   if (separators.length >= 2 && separators[0] < 25) start = separators[1] + 1;
-  else { start = lines.findIndex(s => s.startsWith('　')); if (start < 0) start = 2; }
+  else { start=lines[2]===''?3:2; }
   let end = lines.findIndex((s, i) => i >= start && /^(底本：|底本:|入力：|青空文庫作成ファイル：)/.test(s));
   if (end < 0) end = lines.length;
   const credits = lines.slice(end).join('\n').trim();
   const blocks = [];
   for (const line of lines.slice(start, end)) {
-    if (!line.trim()) { if (blocks.length && blocks.at(-1).text) blocks.push({text:'', ruby:[], notes:[], heading:false}); continue; }
+    if (!line.trim()) { blocks.push({text:line,ruby:[],notes:[],heading:false,blank:true});continue; }
     const heading = /［＃.*(?:大見出し|中見出し|小見出し).*］/.test(line);
     let text = '', explicit = -1;
     const ruby = [], notes = [];
@@ -59,7 +59,6 @@ export function parseAozora(raw) {
     }
     if (text.trim()) blocks.push({text, ruby, notes, heading});
   }
-  while (blocks.length && !blocks.at(-1).text) blocks.pop();
   return {blocks, credits};
 }
 

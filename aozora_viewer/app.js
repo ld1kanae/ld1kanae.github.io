@@ -1,9 +1,19 @@
-import {VERSION,convertBlock,parseAozora,sourceURL,searchBooks} from './engine.js';
+import {VERSION,convert,convertBlock,parseAozora,sourceURL,searchBooks} from './engine.js';
 import {cacheGet,cachePut,cacheDelete,storage} from './cache.js';
 
 const $=id=>document.getElementById(id);
 const viewer=$('viewer'), library=$('library');
-let catalog, catalogPromise, active=null, record=null, originalMode=false, ready=false;
+let catalog, catalogPromise, active=null, record=null, ready=false;
+const originalTargets=new WeakMap();
+let ignoreOriginalBackdropUntil=0;
+function registerOriginal(el,source){originalTargets.set(el,source);el.addEventListener('click',activateOriginal);}
+function displayTitle(book){return convert(book.title,{spelling:book.spelling}).map(s=>s.text).join('');}
+function activateOriginal(event){
+  const el=event.currentTarget;
+  if(event.detail>0&&activation?.el===el&&activation.moved){event.preventDefault();return;}
+  if(event.detail>0&&(event.pointerType==='touch'||(!event.pointerType&&activation?.el===el&&activation.type==='touch'))){event.preventDefault();return;}
+  showOriginal(el);
+}
 let renderEpoch=0, loadEpoch=0, controller=null, idleTimer, saveTimer, searchTimer, toastTimer;
 let blocks=[], chapters=[], searchMatches=[], shown=0;
 let recent=storage.get('recent',[]), scaleIdx=storage.get('scale',3);
@@ -64,9 +74,9 @@ function runSearch(){
   const q=$('query').value.trim();
   if(q){searchMatches=searchBooks(catalog.books,q);$('searchStatus').textContent=`${searchMatches.length.toLocaleString()}作品 · 作品目録 ${catalog.updated}`;}
   else{
-    const ids=[...new Set([...recent.map(x=>x.id),46349,128,1567,47552,169,270])];
-    searchMatches=ids.map(id=>catalog.books.find(b=>b.id===id)).filter(Boolean);
-    $('searchStatus').textContent=recent.length?'最近読んだ本と、はじめの一冊':'はじめの一冊 · '+catalog.books.length.toLocaleString()+'作品から検索';
+    const recentIds=new Set(recent.map(x=>x.id));
+    searchMatches=[...recent.map(x=>catalog.books.find(b=>b.id===x.id)).filter(Boolean),...catalog.books.filter(b=>!recentIds.has(b.id))];
+    $('searchStatus').textContent='作品一覧 · '+catalog.books.length.toLocaleString()+'作品';
   }
   shown=0;$('results').replaceChildren();appendResults();
   if(!searchMatches.length)$('searchStatus').textContent='該当する作品がありません。作品名・作家名で検索できます。';
@@ -76,9 +86,9 @@ function appendResults(){
   for(const book of searchMatches.slice(shown,shown+40)){
     const b=document.createElement('button');b.className='book-row';b.dataset.book=book.id;
     const copy=document.createElement('span');copy.className='book-copy';
-    const title=document.createElement('span');title.className='book-title';title.textContent=book.title;copy.append(title);
-    const meta=document.createElement('span');meta.className='book-meta';meta.textContent=book.author+' / '+book.spelling+(book.subtitle?' / '+book.subtitle:'');
-    const last=recent.find(x=>x.id===book.id);if(last){const badge=document.createElement('span');badge.className='badge';badge.textContent='読書履歴あり';meta.append(badge);}
+    const title=document.createElement('span');title.className='book-title';title.textContent=displayTitle(book);copy.append(title);
+    const meta=document.createElement('span');meta.className='book-meta';meta.textContent=book.author+(book.subtitle?' / '+book.subtitle:'');
+    const last=recent.find(x=>x.id===book.id);if(last){const badge=document.createElementNS('http://www.w3.org/2000/svg','svg');badge.setAttribute('viewBox','0 0 24 24');badge.setAttribute('class','bookmark');badge.setAttribute('role','img');badge.setAttribute('aria-label','しおり');const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d','M6 3h12v18l-6-4-6 4Z');badge.append(shape);meta.append(badge);}
     copy.append(meta);const arrow=document.createElement('span');arrow.className='arrow';arrow.textContent='←';arrow.ariaHidden='true';b.append(copy,arrow);
     b.onclick=()=>navigate(book.id);frag.append(b);
   }
@@ -110,8 +120,8 @@ async function openBook(id,{refresh=false}={}){
   try{
     await getCatalog();if(epoch!==loadEpoch)return;
     const book=catalog.books.find(b=>b.id===Number(id));if(!book)throw new Error('この作品は目録にありません。');
-    active=book;record=null;originalMode=false;$('modeBtn').setAttribute('aria-pressed','false');$('modeBtn').textContent='原文';
-    $('workTitle').textContent=book.title;$('workAuthor').textContent=book.author;document.title=book.title+' ― '+book.author+' | 青空ビューワー';
+    active=book;record=null;
+    $('workTitle').textContent=displayTitle(book);$('workAuthor').textContent=book.author;document.title=displayTitle(book)+' ― '+book.author+' | 青空ビューワー';
     let cached=refresh?undefined:await cacheGet(book.id);if(epoch!==loadEpoch)return;
     const sourceKey=book.path+'@'+book.updated;
     let saved=true,fromCache=false;
@@ -148,7 +158,7 @@ function appendSource(parent,block,start,end,modernReadings=false){
   for(const r of block.ruby.filter(r=>r.start>=start&&r.end<=end)){
     parent.append(document.createTextNode(block.text.slice(pos,r.start)));
     const ruby=document.createElement('ruby');ruby.append(document.createTextNode(block.text.slice(r.start,r.end)));const rt=document.createElement('rt');rt.textContent=modernReadings?(r.modern??r.reading):r.reading;ruby.append(rt);
-    if(modernReadings&&r.modern&&r.modern!==r.reading){ruby.className='changed ruby-change';ruby.tabIndex=0;ruby.setAttribute('role','button');ruby.setAttribute('aria-label',r.modern+'：元のルビを表示');ruby.dataset.bi=block.index;ruby.dataset.ri=block.ruby.indexOf(r);}
+    if(modernReadings&&r.modern&&r.modern!==r.reading){ruby.className='changed ruby-change';ruby.tabIndex=0;ruby.setAttribute('role','button');ruby.setAttribute('aria-label',r.modern+'：元のルビを表示');registerOriginal(ruby,{block,ruby:r});}
     parent.append(ruby);pos=r.end;
   }
   parent.append(document.createTextNode(block.text.slice(pos,end)));
@@ -164,22 +174,22 @@ function appendChanged(parent,block,segment){
   }
   parent.append(document.createTextNode(segment.text.slice(pos)));
 }
+function appendConverted(parent,block){
+  for(const s of block.segments){
+    if(s.changed){const button=document.createElement('button');button.type='button';button.className='changed';appendChanged(button,block,s);button.setAttribute('aria-label',s.text+'：原文を表示');registerOriginal(button,{block,segment:s});parent.append(button);}
+    else appendSource(parent,block,s.start,s.end,true);
+  }
+}
 async function render(){
-  const epoch=++renderEpoch, frag=document.createDocumentFragment(),book=active,content=record,sourceMode=originalMode;
-  const title=document.createElement('h1');title.className='work-title';title.textContent=book.title;frag.append(title);
+  const epoch=++renderEpoch, frag=document.createDocumentFragment(),book=active,content=record;
+  const title=document.createElement('h1');title.className='work-title';appendConverted(title,convertBlock({text:book.title,ruby:[],notes:[]},book));frag.append(title);
   const author=document.createElement('p');author.className='author';author.textContent=book.author;frag.append(author);
   for(let bi=0;bi<content.blocks.length;bi++){
     const block=content.blocks[bi],p=document.createElement(block.heading?'h2':'p');p.dataset.block=bi;block.index=bi;
-    if(block.text.startsWith('　'))p.style.textIndent='0';
-    if(!block.text){p.className='blank';p.textContent='　';}
-    else if(sourceMode)appendSource(p,block,0,block.text.length);
+    if(block.blank||!block.text){p.className='blank';p.append(document.createTextNode(block.text));if(!block.text)p.append(document.createElement('br'));}
     else{
       if(/^[「『（]/.test(block.text))p.className='q';
-      for(let si=0;si<block.segments.length;si++){
-        const s=block.segments[si];
-        if(s.changed){const span=document.createElement('span');span.className='changed';appendChanged(span,block,s);span.tabIndex=0;span.setAttribute('role','button');span.setAttribute('aria-label',s.text+'：原文を表示');span.dataset.bi=bi;span.dataset.si=si;p.append(span);}
-        else appendSource(p,block,s.start,s.end,true);
-      }
+      appendConverted(p,block);
     }
     for(const note of block.notes){const mark=document.createElement('span');mark.className='source-note';mark.textContent='〔注〕';mark.title=note.text;mark.tabIndex=0;mark.setAttribute('role','button');mark.setAttribute('aria-label',note.text);mark.onclick=()=>{$('originalTitle').textContent='青空文庫の注記';$('originalWord').textContent=note.text;$('modernWord').textContent='';$('changeKind').textContent='原文の入力者注';$('original').showModal();};p.append(mark);}
     frag.append(p);if(bi%100===0){await nextFrame();if(epoch!==renderEpoch)return;}
@@ -188,9 +198,9 @@ async function render(){
   if(epoch!==renderEpoch)return;viewer.replaceChildren(frag);blocks=[...viewer.children];chapters=blocks.filter(b=>b.tagName==='H2');await nextFrame();
 }
 function showOriginal(el){
-  if(!el||!record)return;const b=record.blocks[Number(el.dataset.bi)];
-  if(el.dataset.ri!==undefined){const r=b?.ruby[Number(el.dataset.ri)];if(!r)return;$('originalTitle').textContent='もとのルビ';$('originalWord').replaceChildren();appendSource($('originalWord'),b,r.start,r.end);$('modernWord').textContent='いまのルビ：'+r.modern;$('changeKind').textContent='ルビの仮名遣いの変換';if(!$('original').open)$('original').showModal();return;}
-  const s=b?.segments[Number(el.dataset.si)];if(!s)return;
+  const source=originalTargets.get(el);if(!source)return;const b=source.block;
+  if(source.ruby){const r=source.ruby;$('originalTitle').textContent='もとのルビ';$('originalWord').replaceChildren();appendSource($('originalWord'),b,r.start,r.end);$('modernWord').textContent='いまのルビ：'+r.modern;$('changeKind').textContent='ルビの仮名遣いの変換';if(!$('original').open)$('original').showModal();return;}
+  const s=source.segment;
   $('originalTitle').textContent='もとの言葉';$('originalWord').replaceChildren();appendSource($('originalWord'),b,s.start,s.end);$('modernWord').textContent='いまの表示：'+s.text;$('changeKind').textContent=s.kinds.join('・')+'の変換';if(!$('original').open)$('original').showModal();
 }
 function showInfo(){
@@ -207,12 +217,11 @@ $('query').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runSear
 for(const b of document.querySelectorAll('[data-query]'))b.onclick=()=>{$('query').value=b.dataset.query;runSearch();};
 $('moreResults').onclick=appendResults;
 $('zoomOut').onclick=()=>{if(scaleIdx>0){scaleIdx--;applyScale();}};$('zoomIn').onclick=()=>{if(scaleIdx<scales.length-1){scaleIdx++;applyScale();}};
-$('modeBtn').onclick=async()=>{if(!ready)return;const i=anchorIndex();ready=false;originalMode=!originalMode;$('modeBtn').disabled=true;$('modeBtn').setAttribute('aria-pressed',String(originalMode));$('modeBtn').textContent=originalMode?'現代表記':'原文';$('modeBtn').title=originalMode?'本文全体を現代仮名遣いに切り替える':'本文全体を原文に切り替える';await render();ready=true;$('modeBtn').disabled=false;detectSign();alignTo(blocks[i]);updateUI();wake();};
 $('infoBtn').onclick=showInfo;$('closeOriginal').onclick=()=>$('original').close();$('closeInfo').onclick=()=>$('info').close();
 $('settingsBtn').onclick=()=>{$('settings').showModal();wake();};$('closeSettings').onclick=()=>$('settings').close();
 $('rubyToggle').onchange=()=>{const i=anchorIndex();showRuby=$('rubyToggle').checked;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);requestAnimationFrame(()=>{if(ready){detectSign();alignTo(blocks[i]);updateUI();}});};
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};
-for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
+for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){if(d===$('original')&&Date.now()<ignoreOriginalBackdropUntil)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
 $('topBtn').onclick=()=>glideTo(0);
 function jumpChapter(dir){const i=anchorIndex();if(dir>0){const next=chapters.find(el=>blocks.indexOf(el)>i+1);if(next)alignTo(next,true);else glideTo(maxScroll());}else{const prev=chapters.filter(el=>blocks.indexOf(el)<=i-2).at(-1);if(prev)alignTo(prev,true);else glideTo(0);}}
 $('nextCh').onclick=()=>jumpChapter(1);$('prevCh').onclick=()=>jumpChapter(-1);
@@ -221,20 +230,20 @@ viewer.addEventListener('scroll',()=>{if(!ready)return;updateUI();clearTimeout(s
 viewer.addEventListener('wheel',e=>{if(e.ctrlKey||!ready)return;e.preventDefault();const unit=e.deltaMode===1?20:e.deltaMode===2?viewer.clientWidth:1;glideBy((Math.abs(e.deltaY)>=Math.abs(e.deltaX)?e.deltaY:e.deltaX)*unit*1.1);},{passive:false});
 viewer.addEventListener('touchstart',stopGlide,{passive:true});
 
-let press=null,lastTouch=0;
+let press=null,activation=null;
+const changedTarget=target=>(target?.closest?target:target?.parentElement)?.closest('.changed');
 const cancelPress=()=>{if(press)clearTimeout(press.timer);press=null;};
 viewer.addEventListener('pointerdown',e=>{
-  cancelPress();const el=e.target.closest('.changed');
-  if(e.pointerType==='touch')lastTouch=Date.now();
+  cancelPress();const el=changedTarget(e.target);
+  activation={el,type:e.pointerType,x:e.clientX,y:e.clientY,moved:false};
   if(el&&e.pointerType==='touch'){
-    press={x:e.clientX,y:e.clientY,el,timer:setTimeout(()=>{if(press){showOriginal(el);press=null;}},480)};
+    press={x:e.clientX,y:e.clientY,el,timer:setTimeout(()=>{if(press){ignoreOriginalBackdropUntil=Date.now()+1000;showOriginal(el);press=null;}},480)};
   }
 },{passive:true});
-viewer.addEventListener('pointermove',e=>{if(press&&(Math.abs(e.clientX-press.x)>8||Math.abs(e.clientY-press.y)>8))cancelPress();},{passive:true});
-viewer.addEventListener('pointerup',cancelPress,{passive:true});viewer.addEventListener('pointercancel',cancelPress,{passive:true});
-viewer.addEventListener('contextmenu',e=>{if(e.target.closest('.changed'))e.preventDefault();});
-viewer.addEventListener('click',e=>{const el=e.target.closest('.changed');if(!el)return;if(Date.now()-lastTouch<800){e.preventDefault();return;}showOriginal(el);});
-viewer.addEventListener('keydown',e=>{const el=e.target.closest('.changed');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();showOriginal(el);}});
+document.addEventListener('pointermove',e=>{if(activation&&(Math.abs(e.clientX-activation.x)>8||Math.abs(e.clientY-activation.y)>8)){activation.moved=true;cancelPress();}},{passive:true});
+document.addEventListener('pointerup',cancelPress,{passive:true});viewer.addEventListener('pointercancel',()=>{if(activation)activation.moved=true;cancelPress();},{passive:true});
+viewer.addEventListener('contextmenu',e=>{if(changedTarget(e.target))e.preventDefault();});
+viewer.addEventListener('keydown',e=>{const el=changedTarget(e.target);if(el?.tagName!=='BUTTON'&&el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();showOriginal(el);}});
 document.addEventListener('keydown',e=>{
   if(document.querySelector('dialog[open]')||e.target.closest('input,button,summary,a,[role=button]')||e.metaKey||e.ctrlKey||e.altKey)return;
   const k=e.key,step=viewer.clientWidth*.85;

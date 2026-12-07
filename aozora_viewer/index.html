@@ -13,12 +13,10 @@
 </head>
 <body>
   <header id="readerHeader">
-    <button class="btn" id="libraryBtn" aria-label="作品を検索">本を探す</button>
+    <button class="btn icon-btn" id="libraryBtn" aria-label="ホーム" title="ホーム"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5.5 9v12h5v-7h3v7h5V9"/></svg></button>
     <div class="work"><h1 id="workTitle">青空ビューワー</h1><span id="workAuthor"></span></div>
     <div class="tools">
-      <button class="btn" id="modeBtn" aria-pressed="false" title="本文全体を原文に切り替える">原文</button>
       <button class="btn" id="infoBtn" aria-label="この本と変換について">ⓘ</button>
-      <button class="btn" id="settingsBtn" aria-label="読書設定">設定</button>
       <div class="zoom"><button id="zoomOut" aria-label="文字を小さく">−</button><span id="zoomVal">100%</span><button id="zoomIn" aria-label="文字を大きく">＋</button></div>
     </div>
   </header>
@@ -35,7 +33,7 @@
   </footer>
 
   <dialog id="library" aria-labelledby="libraryTitle">
-    <div class="library-head"><h2 class="brand" id="libraryTitle">青空ビューワー</h2><button class="close" id="closeLibrary" aria-label="検索を閉じる">×</button></div>
+    <div class="library-head"><h2 class="brand" id="libraryTitle">青空ビューワー</h2><div class="library-actions"><button class="btn" id="settingsBtn" aria-label="読書設定">設定</button><button class="close" id="closeLibrary" aria-label="検索を閉じる">×</button></div></div>
     <div class="library-body">
       <form id="searchForm" role="search"><label for="query">作品名・作家名</label><div class="search-box"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="作品名や作家名で探す" autocomplete="off"><button class="btn" type="submit">検索</button></div></form>
       <div class="quick" aria-label="作家から探す"><button data-query="梶井基次郎">梶井基次郎</button><button data-query="芥川龍之介">芥川龍之介</button><button data-query="太宰治">太宰治</button></div>

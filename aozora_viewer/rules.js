@@ -1,6 +1,6 @@
 // Hand-maintained, directional rules. No AI or model is used at runtime.
 // Sources, reviewed works, scope and counterexamples are in RULES.md.
-export const VERSION = '2026-12-07.3';
+export const VERSION = '2026-12-07.4';
 
 // Deliberately explicit: no NFKC/variant-character sweep over a literary text.
 const oldChars = '亞惡壓圍醫爲壹隱榮營衞驛圓緣鹽奧應橫歐毆櫻假價畫會壞懷繪擴殼覺學嶽樂勸卷寬歡罐觀關陷顏歸氣龜僞戲舊據擧峽挾敎强狹鄕曉區驅勳薰羣徑惠揭攜溪經繼莖螢輕鷄藝擊缺儉劍圈檢權獻縣險顯驗嚴效廣恆鑛號國黑碎濟齋劑冱册雜參慘棧蠶贊殘絲齒兒辭濕實舍寫釋壽收從澁獸縱肅處敍將燒稱證乘剩壤孃條淨狀疊讓釀觸寢愼晉眞盡圖醉隨髓數樞聲靜竊攝專戰淺潛纖踐錢禪曾雙壯搜插裝總騷增臟藏屬續墮體對帶滯臺瀧擇澤單膽團彈斷癡晝鑄廳徵聽鎭遞鐵轉點傳黨盜燈當鬭獨讀屆繩貳惱腦霸廢拜賣麥發髮拔蠻祕濱拂佛變邊辨瓣辯寶豐沒飜萬滿默譯藥與譽搖樣謠來賴亂覽龍兩獵綠鄰壘淚勵禮靈齡曆歷戀練鍊爐勞樓灣飮窗竝';
@@ -263,6 +263,52 @@ ORTHOGRAPHY.push(...pairs(`
 漂つて\t漂って
 蘇つて\t蘇って
 `, '仮名遣い'));
+// Additional geminated forms found in the reference works. Ordinary つ is not
+// replaced: each rule contains the word stem and an attested inflection.
+for(const stem of '始ま 止ま 変 断 触 かぶ 背負 おぶ まは まわ 蹴 わか 鳴 通 辷 合 激しか 集 とま 起 が かゝ 塗 窺 括 濁 映 まじ 造 ころが 掩 奪 蹲 從 従 歩みよ 罵 尖 傳は 伝わ 買 這 埋ま 選 固ま 詰 当 あた 在 きま 拾 泊 直 使 坐 ゆ ちが 違 も うはず のぼ つぶ なさ もぐ 啜 屹 写 送 了 もら 會 会 逢 くぐ 拂 廻 吸 味は 立留 冠 執拗か 透 習 昇 量 はぐ 味 よ いた 経 いたは 降りき しやく 依 ふる 沿 まく 判 歌 向 酔'.split(' ')) {
+  const modernStem=stem.replace(/は$/,'わ').replace(/^しや/,'しゃ');
+  for(const [oldEnd,newEnd] of [['た','た'],['て','て'],['たり','たり'],['たら','たら'],['ても','ても'],['ちや','ちゃ']])
+    ORTHOGRAPHY.push([stem+'つ'+oldEnd,modernStem+'っ'+newEnd,'仮名遣い']);
+}
+ORTHOGRAPHY.push(...pairs(`
+さつき\tさっき
+じつと\tじっと
+ぢつと\tじっと
+ざあつと\tざあっと
+ちつぽけ\tちっぽけ
+薄つぺら\t薄っぺら
+やつぱし\tやっぱし
+さつと\tさっと
+すつく\tすっく
+ひつくり\tひっくり
+ゆつくり\tゆっくり
+しよつた\tしょった
+しよつて\tしょって
+のつそり\tのっそり
+とつとと\tとっとと
+くすぐつたい\tくすぐったい
+きやつきやつ\tきゃっきゃっ
+そつくり\tそっくり
+ふつと\tふっと
+ぎゆつと\tぎゅっと
+ぐつと\tぐっと
+ぱつと\tぱっと
+ぴつたり\tぴったり
+いつぱい\tいっぱい
+なつちや\tなっちゃ
+やつちや\tやっちゃ
+わつと\tわっと
+`, '仮名遣い'));
+// Do not consume a following word's first kana as an inflection suffix:
+// 會つてもらつて must leave もらつて available for its own conversion.
+for(let i=ORTHOGRAPHY.length-1;i>=0;i--){
+  const r=ORTHOGRAPHY[i];
+  if(/(?:ても|たの|たら|たり)$/.test(r[0])){
+    const suffix=r[0].at(-1),base=r[0].slice(0,-1);
+    if(ORTHOGRAPHY.some(q=>q[0]===base&&q[1]+suffix===r[1]))ORTHOGRAPHY.splice(i,1);
+  }
+}
+for(const r of ORTHOGRAPHY)if(r[0]==='いつた'||r[0]==='いつて')r[3]={before:'(?:^|[^\\p{Script=Hiragana}]|[へにとてでをがはも])$'};
 // Historical kanji are matched as aliases only. The original kanji shape is
 // retained: 歸つた → 歸った, not 帰った.
 for (const rule of [...ORTHOGRAPHY]) {

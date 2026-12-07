@@ -45,7 +45,7 @@ test('source positions survive replacements',()=>{
 test('named entities passed by the caller are protected during conversion',()=>assert.equal(text('トロツコを見てゐた。','旧字旧仮名',{protectedNames:['トロツコ']}),'トロツコを見ていた。'));
 test('parses header, ruby interrupted words and credits without converting metadata',()=>{
   const raw='作品名\n著者\n\n--------------------\n《》：ルビ\n--------------------\n\n　私は｜壓《おさ》へつけてゐた。\n\n底本：本\n入力：人\n';
-  const p=parseAozora(raw);assert.equal(p.blocks.length,1);assert.equal(p.blocks[0].text,'　私は壓へつけてゐた。');assert.deepEqual(p.blocks[0].ruby,[{start:3,end:4,reading:'おさ'}]);assert.equal(text(p.blocks[0].text),'　私は壓えつけていた。');assert.match(p.credits,/底本：本/);
+  const p=parseAozora(raw),block=p.blocks.find(b=>b.text.trim());assert.equal(block.text,'　私は壓へつけてゐた。');assert.deepEqual(block.ruby,[{start:3,end:4,reading:'おさ'}]);assert.equal(text(block.text),'　私は壓えつけていた。');assert.match(p.credits,/底本：本/);
 });
 test('editorial annotations are retained or interpreted, never injected as HTML',()=>{
   const p=parseAozora('題\n名\n　｜漢字《かんじ》［＃「漢字」に傍点］<script>bad()</script>\n底本：本');assert.equal(p.blocks[0].text,'　漢字<script>bad()</script>');
@@ -84,4 +84,19 @@ test('ruby distinguishes contracted sounds from the same kana in other words',()
 });
 test('longer orthographic matches do not leave half-converted inflections',()=>{
   assert.equal(text('さう云つた。ゐなかつた。しまひたかつた。'),'そう云った。いなかった。しまいたかった。');
+});
+
+test('source indentation, whitespace-only lines and repeated blank lines are retained',()=>{
+  const body=['  第一行。','','','　第二行。','\t第三行。','   ',''];
+  const parsed=parseAozora('題\n著者\n\n'+body.join('\n')+'\n底本：本');
+  assert.deepEqual(parsed.blocks.map(b=>b.text),body);
+  assert.equal(parsed.blocks.map(b=>b.text).join('\n'),body.join('\n'));
+});
+test('an unindented opening line is not skipped before the first indented paragraph',()=>{
+  const p=parseAozora('題\n著者\n\n「最初の行」\n\n　次の行。\n底本：本');assert.deepEqual(p.blocks.map(b=>b.text),['「最初の行」','','　次の行。']);
+});
+test('geminated verbs and adverbs from the test works are modernized',()=>{
+  const cases=[['始まつた','始まった'],['止まつて','止まって'],['さつき','さっき'],['ざあつと','ざあっと'],['集つて','集って'],['まはつて','まわって'],['薄つぺら','薄っぺら'],['ゆつくり','ゆっくり'],['傳はつて','傳わって'],['しよつた','しょった'],['もらつちや','もらっちゃ'],['トロツコ','トロッコ'],['立ち會つてもらつて','立ち會ってもらって'],['會つてもらつた','會ってもらった']];
+  for(const [a,b] of cases)assert.equal(text(a),b,a);
+  for(const s of ['つたえる','つくえ','あつい','美しいつた','かつて','つつじ','つかむ'])assert.equal(text(s),s,s);
 });

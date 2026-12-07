@@ -1,4 +1,4 @@
-const CACHE='aozora-viewer-shell-20261207-4';
+const CACHE='aozora-viewer-shell-20261207-5';
 const FILES=['./','./index.html','./style.css','./app.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./worker.js','./catalog.json.gz'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)));});
 self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('aozora-viewer-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})());});
