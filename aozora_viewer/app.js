@@ -111,7 +111,7 @@ async function openBook(id,{refresh=false}={}){
     await getCatalog();if(epoch!==loadEpoch)return;
     const book=catalog.books.find(b=>b.id===Number(id));if(!book)throw new Error('この作品は目録にありません。');
     active=book;record=null;originalMode=false;$('modeBtn').setAttribute('aria-pressed','false');$('modeBtn').textContent='原文';
-    $('workTitle').textContent=book.title;$('workAuthor').textContent=book.author;document.title=book.title+' ― '+book.author+' | 青空文庫を、いまの仮名遣いで。';
+    $('workTitle').textContent=book.title;$('workAuthor').textContent=book.author;document.title=book.title+' ― '+book.author+' | 青空ビューワー';
     let cached=refresh?undefined:await cacheGet(book.id);if(epoch!==loadEpoch)return;
     const sourceKey=book.path+'@'+book.updated;
     let saved=true,fromCache=false;

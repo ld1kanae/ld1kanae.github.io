@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="青空文庫の作品を、現代仮名遣いで。変換した言葉はクリック・長押しで原文を確かめられます。">
+  <meta name="description" content="青空文庫の旧仮名遣いを現代仮名遣いで表示する読書ツール。">
   <meta name="theme-color" content="#ffffff">
-  <title>青空文庫を、いまの仮名遣いで。</title>
+  <title>青空ビューワー</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@
 <body>
   <header id="readerHeader">
     <button class="btn" id="libraryBtn" aria-label="作品を検索">本を探す</button>
-    <div class="work"><h1 id="workTitle">青空文庫</h1><span id="workAuthor"></span></div>
+    <div class="work"><h1 id="workTitle">青空ビューワー</h1><span id="workAuthor"></span></div>
     <div class="tools">
       <button class="btn" id="modeBtn" aria-pressed="false" title="本文全体を原文に切り替える">原文</button>
       <button class="btn" id="infoBtn" aria-label="この本と変換について">ⓘ</button>
@@ -24,7 +24,7 @@
   </header>
   <main id="stage">
     <article id="viewer" tabindex="0" aria-label="小説本文"></article>
-    <div class="state" id="state" role="status" aria-live="polite"><p>本を選んで、読みはじめる。</p><button class="btn" id="startBtn">作品を検索</button></div>
+    <div class="state" id="state" role="status" aria-live="polite"><p>作品を選択してください。</p><button class="btn" id="startBtn">作品を検索</button></div>
   </main>
   <footer id="readerFooter">
     <span class="pct" id="pct">0%</span>
@@ -35,9 +35,8 @@
   </footer>
 
   <dialog id="library" aria-labelledby="libraryTitle">
-    <div class="library-head"><a class="brand" href="#">青空文庫 <span>を、いまの仮名遣いで。</span></a><button class="close" id="closeLibrary" aria-label="検索を閉じる">×</button></div>
+    <div class="library-head"><h2 class="brand" id="libraryTitle">青空ビューワー</h2><button class="close" id="closeLibrary" aria-label="検索を閉じる">×</button></div>
     <div class="library-body">
-      <div class="intro"><span class="eyebrow">AOZORA VIEWER</span><h2 id="libraryTitle">言葉の向こうに、<br>物語がある。</h2><p>青空文庫の小説を、現代の仮名遣いで。<br>気になった言葉は、原文にふれながら。</p></div>
       <form id="searchForm" role="search"><label for="query">作品名・作家名</label><div class="search-box"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="作品名や作家名で探す" autocomplete="off"><button class="btn" type="submit">検索</button></div></form>
       <div class="quick" aria-label="作家から探す"><button data-query="梶井基次郎">梶井基次郎</button><button data-query="芥川龍之介">芥川龍之介</button><button data-query="太宰治">太宰治</button></div>
       <p class="search-status" id="searchStatus" role="status" aria-live="polite">作品目録を読み込んでいます…</p>
