@@ -16,7 +16,7 @@
     <button class="btn icon-btn" id="libraryBtn" aria-label="ホーム" title="ホーム"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5.5 9v12h5v-7h3v7h5V9"/></svg></button>
     <div class="work"><h1 id="workTitle">青空ビューワー</h1><span id="workAuthor"></span></div>
     <div class="tools">
-      <button class="btn icon-btn favorite-toggle" id="favoriteBtn" aria-label="お気に入りに追加" aria-pressed="false" title="お気に入りに追加" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z"/></svg></button>
+      <button class="btn icon-btn" id="bookmarkBtn" aria-label="中央の行に栞を挟む" aria-pressed="false" title="中央の行に栞を挟む" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></button>
       <button class="btn icon-btn" id="rubyBtn" aria-label="ルビを非表示" aria-pressed="true" title="ルビを非表示"><svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="7" text-anchor="middle" font-size="8">あ</text><text x="12" y="21" text-anchor="middle" font-size="15">漢</text></svg></button>
       <button class="btn" id="infoBtn" aria-label="この本と変換について">ⓘ</button>
       <div class="zoom"><button id="zoomOut" aria-label="文字を小さく">−</button><span id="zoomVal">100%</span><button id="zoomIn" aria-label="文字を大きく">＋</button></div>
@@ -24,7 +24,8 @@
   </header>
   <main id="stage">
     <article id="viewer" tabindex="0" aria-label="小説本文"></article>
-    <div class="state" id="state" role="status" aria-live="polite"><p>作品を選択してください。</p><button class="btn" id="startBtn">作品を検索</button></div>
+    <div id="bookmarkMarkers" aria-hidden="true"></div>
+    <div class="state" id="state" role="status" aria-live="polite"><p>読み込んでいます…</p><button class="btn" id="startBtn">再読み込み</button></div>
   </main>
   <footer id="readerFooter">
     <span class="pct" id="pct">0%</span>
@@ -67,6 +68,31 @@
     <p class="muted">設定はこの端末に保存されます。</p>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js"></script>
+  <script>
+  (()=>{
+    const build='20261207-10',key='aozora:boot-recovery';
+    let initialized=false,reloading=false;
+    const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
+    const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};
+    async function recover(){
+      if(reloading)return;
+      if(attempted()){
+        status('画面を読み込めませんでした。通信状態を確認して再読み込みしてください。',()=>{try{sessionStorage.removeItem(key);}catch{}const url=new URL(location.href);url.searchParams.delete('_recover');history.replaceState(history.state,'',url);recover();});return;
+      }
+      reloading=true;clearTimeout(watchdog);
+      try{sessionStorage.setItem(key,'1');}catch{}
+      status('画面データを取得し直しています…',()=>location.reload());
+      // Keep favorites, reading positions, book sources and dictionaries.
+      // Only replace the application's HTML/module cache after startup fails.
+      try{for(const name of await caches.keys())if(name.startsWith('aozora-viewer-shell-'))await caches.delete(name);}catch{}
+      const url=new URL(location.href);url.searchParams.set('_recover',Date.now());location.replace(url.href);
+    }
+    const watchdog=setTimeout(()=>{if(!initialized)recover();},20000);
+    window.__aozoraBoot={recover,ready(){initialized=true;clearTimeout(watchdog);try{sessionStorage.removeItem(key);}catch{}const url=new URL(location.href);if(url.searchParams.has('_recover')){url.searchParams.delete('_recover');history.replaceState(history.state,'',url);}}};
+    document.getElementById('startBtn').onclick=recover;
+    import('./app.js?build='+build).catch(recover);
+    if('serviceWorker' in navigator){let previous=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{const current=navigator.serviceWorker.controller;if(previous&&current!==previous)location.reload();previous=current;});}
+  })();
+  </script>
 </body>
 </html>

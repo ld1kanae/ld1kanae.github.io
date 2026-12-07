@@ -16,3 +16,9 @@ test('position storage is namespaced and failures are recoverable',()=>{
   assert.equal(storage.set('position:1',{block:2}),true);assert.deepEqual(storage.get('position:1'),{block:2});assert(map.has('aozora:position:1'));map.set('aozora:broken','{');assert.equal(storage.get('broken','fallback'),'fallback');
   globalThis.localStorage={getItem(){throw new Error('denied');},setItem(){throw new Error('quota');}};assert.equal(storage.set('x',1),false);assert.equal(storage.get('x',2),2);
 });
+
+test('temporary IndexedDB denial falls back and can recover on a later attempt',async()=>{
+ const good=globalThis.indexedDB;globalThis.indexedDB={open(){throw Error('denied');}};
+ const transient=await import('../cache.js?temporarily-blocked');assert.equal(await transient.cacheGet(9),undefined);assert.equal(await transient.cachePut({id:9}),false);
+ globalThis.indexedDB=good;assert.equal(await transient.cachePut({id:9,raw:'recovered'}),true);assert.equal((await transient.cacheGet(9)).raw,'recovered');
+});

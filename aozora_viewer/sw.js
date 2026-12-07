@@ -1,9 +1,34 @@
-const CACHE='aozora-viewer-shell-20261207-9';
-const FILES=['./','./index.html','./style.css','./app.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)));});
-self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('aozora-viewer-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})());});
+const CACHE='aozora-viewer-shell-20261207-10';
+const FILES=['./','./index.html','./style.css','./app.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./reader-points.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
+const base=new URL('./',self.location);
+const shellPaths=new Set(FILES.map(file=>new URL(file,base).pathname));
+async function openCache(){try{return await caches.open(CACHE);}catch{return null;}}
+async function match(cache,request,options){try{return await cache?.match(request,options);}catch{return undefined;}}
+async function store(cache,request,response){if(cache&&response.ok){try{await cache.put(request,response.clone());}catch{}}}
+self.addEventListener('install',event=>{event.waitUntil((async()=>{
+  const cache=await openCache();
+  if(cache){try{await cache.addAll(FILES.map(file=>new Request(new URL(file,base),{cache:'reload'})));}catch(error){if(!['QuotaExceededError','SecurityError'].includes(error.name))throw error;}}
+  await self.skipWaiting();
+})());});
+self.addEventListener('activate',event=>{event.waitUntil((async()=>{
+  try{for(const key of await caches.keys())if(key.startsWith('aozora-viewer-shell-')&&key!==CACHE)await caches.delete(key);}catch{}
+  await self.clients.claim();
+})());});
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
-  if(event.request.method!=='GET'||url.origin!==self.location.origin||!url.pathname.startsWith(new URL('./',self.location).pathname))return;
-  event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const response=await fetch(event.request);if(response.ok)await cache.put(event.request,response.clone());return response;}catch{const cached=await cache.match(event.request,{ignoreSearch:event.request.mode==='navigate'});return cached||Response.error();}})());
+  if(event.request.method!=='GET'||url.origin!==base.origin||!url.pathname.startsWith(base.pathname))return;
+  event.respondWith((async()=>{
+    const cache=await openCache();
+    // The HTML and its modules come from one installed shell version. Missing
+    // entries are fetched afresh; failure to persist never discards a response.
+    const isShell=shellPaths.has(url.pathname),navigation=event.request.mode==='navigate';
+    const key=navigation?new URL('./',base).href:event.request;
+    const cached=await match(cache,key,{ignoreSearch:isShell});
+    if(isShell&&cached&&!(navigation&&url.searchParams.has('_recover')))return cached;
+    try{
+      const response=await fetch(event.request,{cache:isShell?'reload':'default'});
+      if(!response.ok&&cached)return cached;
+      await store(cache,key,response);return response;
+    }catch{return cached||Response.error();}
+  })());
 });

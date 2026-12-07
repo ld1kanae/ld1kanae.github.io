@@ -1,7 +1,14 @@
 import {VERSION,convert,convertBlock,sourceURL,searchBooks} from './engine.js';
-import {cacheGet,cachePut,cacheDelete,storage} from './cache.js';
+import {cacheGet,cachePut,cacheDelete,storage,usableRecord} from './cache.js';
 import {transformText} from './transform.js';
+import {centerPoint,pointRect} from './reader-points.js';
 
+// Older HTML may survive a browser restore while JavaScript has updated.
+// Recover the shell instead of dereferencing missing controls and stopping.
+if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rubyBtn'].every(id=>document.getElementById(id))){
+  if(window.__aozoraBoot)window.__aozoraBoot.recover();
+  else{const url=new URL(location.href);if(!url.searchParams.has('_recover')){url.searchParams.set('_recover',Date.now());location.replace(url.href);}else{const state=document.getElementById('state');if(state)state.textContent='画面を読み込めませんでした。通信状態を確認して再読み込みしてください。';}}
+}else{
 const $=id=>document.getElementById(id);
 const viewer=$('viewer'), library=$('library');
 let catalog, catalogPromise, active=null, record=null, ready=false;
@@ -23,12 +30,11 @@ let favorites=Array.isArray(savedFavorites)?[...new Set(savedFavorites.filter(Nu
 const starPath='m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z';
 function updateFavoriteButton(button,book){
   const selected=favorites.includes(book.id),action=selected?'お気に入りから解除':'お気に入りに追加';
-  button.dataset.favorite=book.id;button.setAttribute('aria-pressed',String(selected));button.setAttribute('aria-label',button.id==='favoriteBtn'?action:displayTitle(book)+'を'+action);button.title=action;button.disabled=false;
+  button.dataset.favorite=book.id;button.setAttribute('aria-pressed',String(selected));button.setAttribute('aria-label',displayTitle(book)+'を'+action);button.title=action;button.disabled=false;
 }
 function toggleFavorite(book){
   favorites=favorites.includes(book.id)?favorites.filter(id=>id!==book.id):[book.id,...favorites];
   if(!storage.set('favorites',favorites))toast('この端末にお気に入りを保存できませんでした。');
-  if(active)updateFavoriteButton($('favoriteBtn'),active);
   if(library.open)runSearch();
 }
 let showRuby=storage.get('ruby',true)!==false;
@@ -60,8 +66,9 @@ function anchorIndex(){
   anchor=ans;return ans;
 }
 function alignTo(el,smooth=false){if(!el)return;const p=getPos()+readingEdge()-el.getBoundingClientRect().right;if(smooth)glideTo(p);else{stopGlide();setPos(p);}}
-function updateUI(){const p=maxScroll()?getPos()/maxScroll():0;$('seek').value=Math.round(p*1000);$('pct').textContent=Math.round(p*100)+'%';anchorIndex();}
-function savePos(){if(!ready||!active)return;storage.set('position:'+active.id,{block:anchorIndex(),ratio:maxScroll()?getPos()/maxScroll():0,at:Date.now()});}
+function updateUI(){const p=maxScroll()?getPos()/maxScroll():0;$('seek').value=Math.round(p*1000);$('pct').textContent=Math.round(p*100)+'%';anchorIndex();updateBookmarks();}
+function savePos(){if(!ready||!active)return;storage.set('position:'+active.id,{block:anchorIndex(),ratio:maxScroll()?getPos()/maxScroll():0,point:centerPoint(viewer,viewer.querySelectorAll('[data-block]'),record.blocks),at:Date.now()});storage.set('lastWork',active.id);}
+function rememberReader(id){storage.set('lastWork',id);storage.set('lastView','reader');const url=new URL(location.href);url.searchParams.set('work',id);history.replaceState({},'',url);}
 function applyScale(keep=true){
   const el=keep?blocks[anchorIndex()]:null;
   document.documentElement.style.setProperty('--fsz',(16*scales[scaleIdx]*(matchMedia('(max-width:640px)').matches?1:.9))+'px');
@@ -82,6 +89,7 @@ async function getCatalog(){
   return catalogPromise;
 }
 async function showLibrary(){
+  savePos();storage.set('lastView','home');const url=new URL(location.href);url.searchParams.delete('work');history.replaceState({},'',url);
   wake();if(!library.open)library.showModal();$('closeLibrary').hidden=!active;
   try{await getCatalog();runSearch();}catch(error){$('searchStatus').textContent=error.message;$('results').replaceChildren();const b=document.createElement('button');b.className='btn';b.textContent='再読み込み';b.onclick=showLibrary;$('results').append(b);}
 }
@@ -137,17 +145,18 @@ async function transform(raw,book){
 async function openBook(id,{refresh=false}={}){
   const epoch=++loadEpoch;++renderEpoch;savePos();ready=false;stopGlide();controller?.abort();controller=new AbortController();
   library.close();$('info').close();$('original').close();state('本文を準備しています…');wake();
+  let restoringCache=false;
   try{
     await getCatalog();if(epoch!==loadEpoch)return;
     const book=catalog.books.find(b=>b.id===Number(id));if(!book)throw new Error('この作品は目録にありません。');
-    active=book;record=null;updateFavoriteButton($('favoriteBtn'),book);
+    active=book;record=null;$('bookmarkBtn').disabled=true;$('bookmarkMarkers').replaceChildren();
     $('workTitle').textContent=displayTitle(book);$('workAuthor').textContent=book.author;document.title=displayTitle(book)+' ― '+book.author+' | 青空ビューワー';
     let cached=refresh?undefined:await cacheGet(book.id);if(epoch!==loadEpoch)return;
     const sourceKey=book.path+'@'+book.updated;
     let saved=true,fromCache=false;
-    if(cached?.sourceKey===sourceKey&&cached?.version===VERSION&&Array.isArray(cached.blocks)) {record=cached;fromCache=true;}
+    if(usableRecord(cached,sourceKey,VERSION)) {record=cached;fromCache=true;restoringCache=true;}
     else{
-      let raw=cached?.sourceKey===sourceKey?cached.raw:null;
+      let raw=cached?.sourceKey===sourceKey&&typeof cached.raw==='string'?cached.raw:null;
       if(!raw){
         state('青空文庫の本文を取得しています…');
         const timeout=setTimeout(()=>controller.abort(),25000);
@@ -156,18 +165,21 @@ async function openBook(id,{refresh=false}={}){
       }
       if(epoch!==loadEpoch)return;state('仮名遣いとルビを整えています…');
       const converted=await transform(raw,book);if(epoch!==loadEpoch)return;
-      if(!converted.blocks.length)throw new Error('本文を読み取れませんでした。');
+      if(!converted.blocks.some(b=>b.text.trim()))throw new Error('本文を読み取れませんでした。');
       record={...converted,id:book.id,sourceKey,raw,savedAt:Date.now()};saved=await cachePut(record);
     }
     if(epoch!==loadEpoch)return;
     await render();if(epoch!==loadEpoch)return;
     $('state').hidden=true;ready=true;detectSign();
-    const pos=storage.get('position:'+book.id);if(pos&&Number.isInteger(pos.block)&&blocks[pos.block])alignTo(blocks[pos.block]);else setPos(0);
-    updateUI();recent=[{id:book.id,at:Date.now()},...recent.filter(x=>x.id!==book.id)].slice(0,30);storage.set('recent',recent);
+    const pos=storage.get('position:'+book.id),point=pos?.point;
+    if(point&&Number.isInteger(point.block)&&Number.isInteger(point.offset)&&record.blocks[point.block]&&point.offset>=0&&point.offset<record.blocks[point.block].text.length){const r=bookmarkRect(point),box=viewer.getBoundingClientRect();if(r)setPos(getPos()+(box.left+box.right)/2-(r.left+r.right)/2);else setPos(0);}
+    else if(pos&&Number.isInteger(pos.block)&&blocks[pos.block]){anchor=pos.block;alignTo(blocks[pos.block]);}else setPos(0);
+    updateUI();rememberReader(book.id);recent=[{id:book.id,at:Date.now()},...recent.filter(x=>x.id!==book.id)].slice(0,30);storage.set('recent',recent);
     viewer.focus({preventScroll:true});wake();
     if(!saved)toast('本文は読めますが、この端末に保存できませんでした。');else toast(fromCache?'保存した本文を開きました。':'変換した言葉はクリック・長押しで原文を表示できます。');
   }catch(error){
     if(epoch!==loadEpoch)return;
+    if(restoringCache){try{await cacheDelete(Number(id));}catch{}return openBook(id,{refresh:true});}
     state(error.name==='AbortError'?'本文の取得に時間がかかっています。通信状態を確認して再試行してください。':error.message,()=>openBook(id,{refresh}));
     if(active){const a=document.createElement('a');a.href=active.card;a.target='_blank';a.rel='noopener';a.textContent='青空文庫の図書カードを開く';$('state').append(a);}
   }
@@ -217,6 +229,37 @@ async function render(){
   const tail=document.createElement('p');tail.className='tail';tail.textContent='　';frag.append(tail);
   if(epoch!==renderEpoch)return;viewer.replaceChildren(frag);blocks=[...viewer.children];chapters=blocks.filter(b=>b.tagName==='H2');await nextFrame();
 }
+function bookmarks(){
+  if(!active||!record)return [];
+  const saved=storage.get('bookmarks:'+active.id,[]);
+  return Array.isArray(saved)?saved.filter(p=>p&&Number.isInteger(p.block)&&Number.isInteger(p.offset)&&p.offset>=0&&record.blocks[p.block]&&p.offset<record.blocks[p.block].text.length):[];
+}
+function bookmarkRect(point){return pointRect(viewer.querySelector('[data-block="'+point.block+'"]'),record.blocks[point.block],point);}
+function bookmarkTargets(dir){
+  const box=viewer.getBoundingClientRect(),middle=(box.left+box.right)/2,tolerance=parseFloat(getComputedStyle(viewer).fontSize)*.6;
+  return bookmarks().map(point=>({point,rect:bookmarkRect(point)})).filter(x=>x.rect&&(dir>0?(x.rect.left+x.rect.right)/2<middle-tolerance:(x.rect.left+x.rect.right)/2>middle+tolerance)).sort((a,b)=>dir>0?b.rect.left-a.rect.left:a.rect.left-b.rect.left);
+}
+function updateBookmarks(){
+  if(!ready||!record)return;
+  const marks=bookmarks(),box=viewer.getBoundingClientRect(),stage=$('stage').getBoundingClientRect(),middle=(box.left+box.right)/2,tolerance=parseFloat(getComputedStyle(viewer).fontSize)*.6;
+  let marked=false;const fragment=document.createDocumentFragment();
+  for(const point of marks){const r=bookmarkRect(point);if(!r)continue;const x=(r.left+r.right)/2;if(Math.abs(x-middle)<tolerance)marked=true;if(x<box.left||x>box.right)continue;const mark=document.createElement('span');mark.className='reading-bookmark';mark.style.left=(x-stage.left)+'px';mark.style.top=(box.top-stage.top+(parseFloat(getComputedStyle(viewer).paddingTop)||0)-18)+'px';fragment.append(mark);}
+  $('bookmarkMarkers').replaceChildren(fragment);$('bookmarkBtn').disabled=false;$('bookmarkBtn').setAttribute('aria-pressed',String(marked));$('bookmarkBtn').setAttribute('aria-label',marked?'中央の行の栞を外す':'中央の行に栞を挟む');$('bookmarkBtn').title=$('bookmarkBtn').getAttribute('aria-label');
+  $('nextCh').setAttribute('aria-label',marks.length?'次の栞へ':'次の章へ');$('prevCh').setAttribute('aria-label',marks.length?'前の栞へ':'前の章へ');
+  $('nextCh').disabled=!!marks.length&&!bookmarkTargets(1).length;$('prevCh').disabled=!!marks.length&&!bookmarkTargets(-1).length;
+}
+function toggleBookmark(){
+  if(!ready||!record)return;
+  const point=centerPoint(viewer,viewer.querySelectorAll('[data-block]'),record.blocks);
+  if(!point){toast('栞を挟む行を取得できませんでした。');return;}
+  const saved=bookmarks(),r=bookmarkRect(point),tolerance=parseFloat(getComputedStyle(viewer).fontSize)*.6;
+  const found=saved.findIndex(p=>{const old=bookmarkRect(p);return r&&old&&Math.abs((r.left+r.right-old.left-old.right)/2)<tolerance;});
+  if(found>=0)saved.splice(found,1);else saved.push(point);
+  saved.sort((a,b)=>a.block-b.block||a.offset-b.offset);
+  if(!storage.set('bookmarks:'+active.id,saved))toast('この端末に栞を保存できませんでした。');
+  updateBookmarks();
+}
+
 function showOriginal(el){
   const source=originalTargets.get(el);if(!source)return;const b=source.block;
   if(source.ruby){const r=source.ruby;$('originalTitle').textContent='もとのルビ';$('originalWord').replaceChildren();appendSource($('originalWord'),b,r.start,r.end);$('modernWord').textContent='いまのルビ：'+r.modern;$('changeKind').textContent='ルビの仮名遣いの変換';if(!$('original').open)$('original').showModal();return;}
@@ -231,7 +274,7 @@ function showInfo(){
 }
 
 $('libraryBtn').onclick=showLibrary;$('startBtn').onclick=showLibrary;
-$('closeLibrary').onclick=()=>{if(active)library.close();};library.addEventListener('cancel',e=>{if(!active)e.preventDefault();});
+$('closeLibrary').onclick=()=>{if(active){rememberReader(active.id);library.close();}};library.addEventListener('cancel',e=>{if(!active)e.preventDefault();else rememberReader(active.id);});
 $('searchForm').onsubmit=e=>{e.preventDefault();clearTimeout(searchTimer);runSearch();};
 $('query').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runSearch,120);};
 for(const b of document.querySelectorAll('[data-query]'))b.onclick=()=>{$('query').value=b.dataset.query;runSearch();};
@@ -242,13 +285,13 @@ $('settingsBtn').onclick=()=>{$('settings').showModal();wake();};$('closeSetting
 function setRubyVisible(value){showRuby=value;$('rubyToggle').checked=showRuby;storage.set('ruby',showRuby);document.body.classList.toggle('hide-ruby',!showRuby);updateRubyButton();}
 $('rubyToggle').onchange=()=>setRubyVisible($('rubyToggle').checked);
 $('rubyBtn').onclick=()=>setRubyVisible(!showRuby);
-$('favoriteBtn').onclick=()=>{if(active)toggleFavorite(active);};
+$('bookmarkBtn').onclick=toggleBookmark;
 function setFavoriteFilter(value){favoriteOnly=value;$('favoritesFilter').setAttribute('aria-pressed',String(value));$('allBooksFilter').setAttribute('aria-pressed',String(!value));runSearch();}
 $('favoritesFilter').onclick=()=>setFavoriteFilter(true);$('allBooksFilter').onclick=()=>setFavoriteFilter(false);
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};
 for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){if(d===$('original')&&Date.now()<ignoreOriginalBackdropUntil)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
 $('topBtn').onclick=()=>glideTo(0);
-function jumpChapter(dir){const i=anchorIndex();if(dir>0){const next=chapters.find(el=>blocks.indexOf(el)>i+1);if(next)alignTo(next,true);else glideTo(maxScroll());}else{const prev=chapters.filter(el=>blocks.indexOf(el)<=i-2).at(-1);if(prev)alignTo(prev,true);else glideTo(0);}}
+function jumpChapter(dir){if(bookmarks().length){const target=bookmarkTargets(dir)[0];if(target){const box=viewer.getBoundingClientRect();glideTo(getPos()+(box.left+box.right)/2-(target.rect.left+target.rect.right)/2);}return;}const i=anchorIndex();if(dir>0){const next=chapters.find(el=>blocks.indexOf(el)>i+1);if(next)alignTo(next,true);else glideTo(maxScroll());}else{const prev=chapters.filter(el=>blocks.indexOf(el)<=i-2).at(-1);if(prev)alignTo(prev,true);else glideTo(0);}}
 $('nextCh').onclick=()=>jumpChapter(1);$('prevCh').onclick=()=>jumpChapter(-1);
 $('seek').oninput=()=>{stopGlide();setPos(maxScroll()*(Number($('seek').value)/1000));updateUI();};
 viewer.addEventListener('scroll',()=>{if(!ready)return;updateUI();clearTimeout(saveTimer);saveTimer=setTimeout(savePos,400);},{passive:true});
@@ -287,5 +330,10 @@ addEventListener('pagehide',savePos);document.addEventListener('visibilitychange
 addEventListener('popstate',()=>{const id=new URLSearchParams(location.search).get('work');if(id)openBook(id);else{loadEpoch++;controller?.abort();showLibrary();}});
 applyScale(false);wake();
 const initial=new URLSearchParams(location.search).get('work');
-if(initial&&/^\d{1,6}$/.test(initial))openBook(Number(initial));else showLibrary();
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
+const lastWork=storage.get('lastWork',recent[0]?.id);
+if(initial&&/^\d{1,6}$/.test(initial))openBook(Number(initial));
+else if(storage.get('lastView')!=='home'&&Number.isSafeInteger(lastWork)&&lastWork>0)openBook(lastWork);
+else showLibrary();
+window.__aozoraBoot?.ready();
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
+}
