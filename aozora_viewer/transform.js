@@ -1,10 +1,12 @@
 import {parseAozora,convertBlock,VERSION} from './engine.js';
 import {addAutomaticRubyToBlocks} from './auto-ruby.js';
 
-export async function transformText(raw,book,yieldControl){
+export function transformBase(raw,book){
   const parsed=parseAozora(raw);
-  const title=convertBlock({text:book.title,ruby:[],notes:[]},book);
-  const converted=parsed.blocks.map(block=>convertBlock(block,book));
-  const [titleBlock,...blocks]=await addAutomaticRubyToBlocks([title,...converted],yieldControl);
-  return {version:VERSION,blocks,titleBlock,credits:parsed.credits};
+  return {version:VERSION,blocks:parsed.blocks.map(block=>convertBlock(block,book)),titleBlock:convertBlock({text:book.title,ruby:[],notes:[]},book),credits:parsed.credits,rubyPending:true};
 }
+export async function enhanceText(base,yieldControl){
+  const [titleBlock,...blocks]=await addAutomaticRubyToBlocks([base.titleBlock,...base.blocks],yieldControl);
+  return {...base,blocks,titleBlock,rubyPending:false};
+}
+export async function transformText(raw,book,yieldControl){return enhanceText(transformBase(raw,book),yieldControl);}

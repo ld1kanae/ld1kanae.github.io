@@ -22,3 +22,7 @@ test('temporary IndexedDB denial falls back and can recover on a later attempt',
  const transient=await import('../cache.js?temporarily-blocked');assert.equal(await transient.cacheGet(9),undefined);assert.equal(await transient.cachePut({id:9}),false);
  globalThis.indexedDB=good;assert.equal(await transient.cachePut({id:9,raw:'recovered'}),true);assert.equal((await transient.cacheGet(9)).raw,'recovered');
 });
+
+test('a non-responding cache cannot keep the reader loading forever',async()=>{
+ const good=globalThis.indexedDB;globalThis.indexedDB={open:()=>({})};const stalled=await import('../cache.js?stalled');const start=Date.now();assert.equal(await stalled.cacheGet(999),undefined);assert(Date.now()-start<2500);globalThis.indexedDB=good;assert.equal(await stalled.cachePut({id:999,raw:'recovered'}),true);
+});

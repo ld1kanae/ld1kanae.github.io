@@ -29,6 +29,7 @@
   </main>
   <footer id="readerFooter">
     <span class="pct" id="pct">0%</span>
+    <button class="btn" id="jumpMode" disabled aria-label="章送り中：栞送りに切り替える" title="章／栞の移動先を切り替える">章</button>
     <button class="skip" id="nextCh" aria-label="次の章へ">«</button>
     <input id="seek" type="range" min="0" max="1000" value="0" aria-label="読む位置">
     <button class="skip" id="prevCh" aria-label="前の章へ">»</button>
@@ -67,11 +68,12 @@
     <div class="dialog-head"><h2 id="settingsTitle">読書設定</h2><button class="close" id="closeSettings" aria-label="設定を閉じる">×</button></div>
     <label class="setting-row"><span>ルビを表示</span><input id="rubyToggle" type="checkbox" checked></label>
     <p class="muted">設定はこの端末に保存されます。</p>
+    <p class="muted" id="savedDataMessage" role="status"></p><div class="data-actions"><button class="btn" id="exportData">お気に入り・栞をファイルに保存</button><label class="btn">保存ファイルから復元<input id="importData" type="file" accept="application/json,.json" hidden></label></div>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
   (()=>{
-    const build='20261207-12',key='aozora:boot-recovery';
+    const build='20261211-1',key='aozora:boot-recovery';
     let initialized=false,reloading=false;
     const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
     const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};
@@ -85,7 +87,7 @@
       status('画面データを取得し直しています…',()=>location.reload());
       // Keep favorites, reading positions, book sources and dictionaries.
       // Only replace the application's HTML/module cache after startup fails.
-      try{for(const name of await caches.keys())if(name.startsWith('aozora-viewer-shell-'))await caches.delete(name);}catch{}
+      try{await Promise.race([(async()=>{for(const name of await caches.keys())if(name.startsWith('aozora-viewer-shell-'))await caches.delete(name);})(),new Promise(resolve=>setTimeout(resolve,1200))]);}catch{}
       const url=new URL(location.href);url.searchParams.set('_recover',Date.now());location.replace(url.href);
     }
     const watchdog=setTimeout(()=>{if(!initialized)recover();},20000);

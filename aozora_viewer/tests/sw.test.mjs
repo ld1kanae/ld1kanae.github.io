@@ -3,7 +3,7 @@ const source=await fs.readFile(new URL('../sw.js',import.meta.url),'utf8');
 function worker({openFails=false,putFails=false,cacheHit,networkFails=false,offlineInstall=false}={}){
  const handlers={},calls=[];const cache={match:async()=>cacheHit?.clone(),put:async()=>{if(putFails)throw new DOMException('full','QuotaExceededError');},addAll:async()=>{if(offlineInstall)throw new TypeError('offline');}};
  const self={location:new URL('https://reader.example/aozora_viewer/sw.js'),addEventListener:(name,fn)=>handlers[name]=fn,skipWaiting:async()=>calls.push('skipWaiting'),clients:{claim:async()=>calls.push('claim')}};
- const context=vm.createContext({self,URL,Request,Response,Set,Error,caches:{open:async()=>{if(openFails)throw Error('blocked');return cache;},keys:async()=>[],delete:async()=>true},fetch:async request=>{calls.push(String(request.url||request));if(networkFails)throw Error('offline');return new Response('fresh');}});vm.runInContext(source,context);
+ const context=vm.createContext({self,URL,Request,Response,Set,Error,setTimeout,clearTimeout,caches:{open:async()=>{if(openFails)throw Error('blocked');return cache;},keys:async()=>[],delete:async()=>true},fetch:async request=>{calls.push(String(request.url||request));if(networkFails)throw Error('offline');return new Response('fresh');}});vm.runInContext(source,context);
  const fetch=async(path,mode='cors')=>{let response;handlers.fetch({request:{url:'https://reader.example/aozora_viewer/'+path,method:'GET',mode},respondWith:p=>response=p});return response;};
  const lifecycle=async name=>{let promise;handlers[name]({waitUntil:p=>promise=p});await promise;};return{fetch,lifecycle,calls};
 }
