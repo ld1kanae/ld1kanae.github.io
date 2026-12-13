@@ -9,3 +9,7 @@ export function rankedBooks(books){
   const byId=new Map(books.map(book=>[book.id,book]));
   return RANKING.map(row=>byId.get(row.id)||{...row,external:true});
 }
+
+export function searchableBooks(books){
+  return [...books,...rankedBooks(books).filter(book=>book.external)];
+}

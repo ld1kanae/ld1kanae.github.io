@@ -1,4 +1,4 @@
-const CACHE='aozora-viewer-shell-20261211-1';
+const CACHE='aozora-viewer-shell-20261213-1';
 const FILES=['./','./index.html','./style.css','./app.js','./ranking.js','./book-order.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./user-data.js','./reader-points.js','./viewport.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
 const base=new URL('./',self.location);
 const shellPaths=new Set(FILES.map(file=>new URL(file,base).pathname));

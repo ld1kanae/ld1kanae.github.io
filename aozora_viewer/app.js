@@ -3,7 +3,7 @@ import {cacheGet,cachePut,cacheDelete,storage,usableRecord} from './cache.js';
 import {transformBase,enhanceText} from './transform.js';
 import {centerPoint,pointRect} from './reader-points.js';
 import {installViewport} from './viewport.js';
-import {rankedBooks,sortBooks,rankingById} from './book-order.js';
+import {rankedBooks,searchableBooks,sortBooks,rankingById} from './book-order.js';
 import {RANKING_YEAR} from './ranking.js';
 import {initPersonal,savePersonal,exportPersonal,importPersonal} from './user-data.js';
 
@@ -105,9 +105,9 @@ function runSearch(){
   if(!catalog)return;
   const q=$('query').value.trim();
   const favoriteOnly=libraryMode==='favorites',ranking=libraryMode==='ranking';
-  const scope=ranking?rankedBooks(catalog.books):favoriteOnly?favorites.map(id=>catalog.books.find(b=>b.id===id)).filter(Boolean):catalog.books;
+  const scope=favoriteOnly?favorites.map(id=>catalog.books.find(b=>b.id===id)).filter(Boolean):ranking?(q?searchableBooks(catalog.books):rankedBooks(catalog.books)):catalog.books;
   $('searchOrder').hidden=!q;$('rankingSource').hidden=!ranking;
-  if(q){searchMatches=sortBooks(searchBooks(scope,q),searchOrder);$('searchStatus').textContent=(ranking?RANKING_YEAR+'年ランキング · ':favoriteOnly?'お気に入り · ':'')+`${searchMatches.length.toLocaleString()}作品 · 作品目録 ${catalog.updated}`;}
+  if(q){searchMatches=sortBooks(searchBooks(scope,q),searchOrder);$('searchStatus').textContent=(favoriteOnly?'お気に入り · ':'')+`${searchMatches.length.toLocaleString()}作品 · 作品目録 ${catalog.updated}`;}
   else if(ranking){searchMatches=scope;$('searchStatus').textContent=RANKING_YEAR+'年 アクセスランキング · '+scope.length.toLocaleString()+'作品';}
   else if(favoriteOnly){searchMatches=scope;$('searchStatus').textContent='お気に入り · '+scope.length.toLocaleString()+'作品';}
   else{
