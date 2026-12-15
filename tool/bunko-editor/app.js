@@ -391,7 +391,7 @@ function configDialog(){
  dialog('同期設定','<div class="stack"></div>')
  const panel=content.firstChild
  const state=el('small',driveState||(drive.clientID()?'Driveに再接続してください':'端末に保存中'))
- state.id='driveStatus'
+ state.id='driveStatus';state.setAttribute('role','status')
  panel.append(el('b','Google Drive で自動同期'),state)
  if(drive.driveReady()){
   panel.append(btn('今すぐ同期',()=>drive.sync(),'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();configDialog()}))
@@ -399,18 +399,29 @@ function configDialog(){
   const input=el('input')
   input.placeholder='OAuth クライアントID';input.value=drive.clientID()
   const prepare=btn('Googleログインを準備',async()=>{
-   prepare.disabled=true
+   prepare.disabled=true;state.textContent='Googleログインを読み込み中…'
    try{
     await drive.prepare()
+    state.textContent='準備ができました。ログインボタンを押してください。'
     const login=btn('Googleでログインして接続',async()=>{
-     login.disabled=true
-     try{await drive.login(input.value.trim());configDialog()}
-     catch(e){state.textContent=e.message;login.disabled=false}
+     login.disabled=true;login.textContent='Googleの応答を待っています…'
+     state.textContent='認証画面を開いています…'
+     const hint=setTimeout(()=>{state.textContent='認証画面が出ない場合は「このタブでログイン」を利用できます。'},5000)
+     try{
+      await drive.login(input.value.trim(),text=>{clearTimeout(hint);state.textContent=text})
+      if(state.isConnected)configDialog()
+     }catch(e){state.textContent=e.message;login.disabled=false;login.textContent='Googleでログインして接続'}
+     finally{clearTimeout(hint)}
     },'primary')
     prepare.replaceWith(login)
    }catch(e){state.textContent=e.message;prepare.disabled=false}
   },'primary')
   panel.append(el('small','PCとスマホで同じクライアントIDとGoogleアカウントを使います。ログイン後に接続を確認すると、本棚全体を同期します。'),input,prepare)
+  const alt=btn('このタブでログイン（ポップアップ不要）',()=>{
+   if(pending||failures.size){state.textContent='端末への保存を完了してから再試行してください';return}
+   try{drive.redirectLogin(input.value.trim())}catch(e){state.textContent=e.message}
+  })
+  panel.append(alt,el('small','このタブでログインする場合は、Googleの承認済みリダイレクトURIに次のURLを追加してください。'),el('code',location.origin+location.pathname))
  }
  const help=el('a','Driveの初期設定・使い方')
  help.href='bunko-editor/setup.html';help.target='_blank';help.rel='noopener'
@@ -641,6 +652,7 @@ const callbacks={
   books.forEach(cloud.flush);syncState();toast('直接接続しました')
  }
 }
+const resumeLogin=drive.redirectResult()
 async function start(){
  try{books=await loadBooks(histories);shelf()}catch{alert('保存領域を開けませんでした');return}
  for(const b of books){
@@ -648,6 +660,11 @@ async function start(){
  }
  cloud.init(callbacks)
  drive.init(device,{books:()=>books,state:driveStatus,receive})
+ if(resumeLogin){
+  driveState='Driveの接続先を確認中…'
+  configDialog()
+  resumeLogin().then(configDialog).catch(e=>{driveState=e.message;configDialog()})
+ }
  syncState()
  return true
 }

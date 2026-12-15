@@ -20,36 +20,82 @@ export function prepare(){
  })
  return clientScript
 }
-export function login(id){
+function checkID(id){
  if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id))throw Error('ウェブ用の OAuth クライアントIDを入力してください')
+}
+let attempt=0
+const authKey='bunko:oauth-request'
+export function redirectLogin(id){
+ checkID(id)
+ const state=crypto.randomUUID()
+ sessionStorage.setItem(authKey,JSON.stringify({id,state,at:Date.now()}))
+ ++attempt
+ const query=new URLSearchParams({client_id:id,scope,state,response_type:'token',prompt:'select_account',redirect_uri:location.origin+location.pathname})
+ location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+query)
+}
+export function redirectResult(){
+ const params=new URLSearchParams(location.hash.slice(1))
+ if(!params.has('access_token')&&!params.has('error'))return null
+ history.replaceState(null,'',location.pathname+location.search)
+ const saved=JSON.parse(sessionStorage.getItem(authKey)||'null')
+ sessionStorage.removeItem(authKey)
+ return async()=>{
+  if(!saved||!saved.state||params.get('state')!==saved.state||Date.now()-saved.at>600000)throw Error('認証を確認できません。もう一度接続してください')
+  return accept(saved.id,Object.fromEntries(params),++attempt)
+ }
+}
+async function accept(id,r,seq){
+ if(seq!==attempt)return
+ if(r.error)throw Error('Google認証に失敗しました（'+r.error+'）')
+ const granted=(r.scope||'').split(' ')
+ if(!r.access_token||!scope.split(' ').every(s=>granted.includes(s)))throw Error('Driveへのアクセス許可が必要です')
+ const controller=new AbortController()
+ const timeout=setTimeout(()=>controller.abort(),15000)
+ let account
+ try{
+  const res=await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,permissionId)',{headers:{Authorization:'Bearer '+r.access_token},signal:controller.signal})
+  if(!res.ok)throw Error('Driveの接続先を確認できません（'+res.status+'）')
+  account=await res.json()
+ }finally{clearTimeout(timeout)}
+ if(seq!==attempt)return
+ const user=account.user
+ if(!user?.permissionId||!user.emailAddress)throw Error('接続先を確認できません')
+ const bound=localStorage.getItem('bunko:drive-owner')
+ if(bound&&bound!==user.permissionId)throw Error('この端末の本棚と同じGoogleアカウントを選択してください')
+ if(!confirm(user.emailAddress+' のGoogle Driveと、この端末の本棚全体・資料・読書位置を相互に同期しますか？'))throw Error('接続を中止しました')
+ localStorage.setItem('bunko:drive-owner',user.permissionId)
+ localStorage.setItem('bunko:drive-client',id)
+ token=r.access_token;expires=Date.now()+Number(r.expires_in||3600)*1000-15000
+ expiryTimer=setTimeout(()=>disconnect('Driveの再接続が必要です'),expires-Date.now())
+ poll=setInterval(()=>{if(!document.hidden&&!cycle)sync()},30000)
+ sync()
+}
+export function login(id,progress){
+ checkID(id)
+ const seq=++attempt
  return new Promise((resolve,reject)=>{
-  const oauth=window.google.accounts.oauth2
-  const login=oauth.initTokenClient({
-   client_id:id,scope,include_granted_scopes:false,
-   error_callback:()=>reject(Error('Googleログインを完了できませんでした')),
-   callback:async r=>{
-    try{
-     if(!r.access_token||!oauth.hasGrantedAllScopes(r,...scope.split(' ')))throw Error('Driveへのアクセス許可が必要です')
-     token=r.access_token;expires=Date.now()+Number(r.expires_in)*1000-15000
-     const account=await (await drive('about?fields=user(emailAddress,permissionId)','GET',null,false,true)).json()
-     const user=account.user
-     if(!user?.permissionId||!user.emailAddress)throw Error('接続先を確認できません')
-     const bound=localStorage.getItem('bunko:drive-owner')
-     if(bound&&bound!==user.permissionId)throw Error('この端末の本棚と同じGoogleアカウントを選択してください')
-     if(!confirm(user.emailAddress+' のGoogle Driveと、この端末の本棚全体・資料・読書位置を相互に同期しますか？'))throw Error('接続を中止しました')
-     localStorage.setItem('bunko:drive-owner',user.permissionId)
-     localStorage.setItem('bunko:drive-client',id)
-     expiryTimer=setTimeout(()=>disconnect('Driveの再接続が必要です'),expires-Date.now())
-     poll=setInterval(()=>{if(!document.hidden&&!cycle)sync()},30000)
-     resolve();sync()
-    }catch(e){disconnect();reject(e)}
-   }
-  })
-  login.requestAccessToken({prompt:'select_account'})
+  let done=false
+  const fail=message=>{
+   if(done)return
+   done=true;clearTimeout(timeout);reject(Error(message))
+  }
+  const timeout=setTimeout(()=>fail('Googleから応答がありません。再試行するか、このタブでログインしてください。'),90000)
+  try{
+   const login=window.google.accounts.oauth2.initTokenClient({
+    client_id:id,scope,include_granted_scopes:false,
+    error_callback:e=>fail(({popup_failed_to_open:'認証画面を開けませんでした。このタブでのログインも利用できます。',popup_closed:'認証画面が閉じられました。'})[e.type]||'Googleログインを完了できませんでした'),
+    callback:r=>{
+     if(done||seq!==attempt)return
+     done=true;clearTimeout(timeout);progress('Driveの接続先を確認中…')
+     accept(id,r,seq).then(resolve,reject)
+    }
+   })
+   login.requestAccessToken({prompt:'select_account'})
+  }catch(e){fail(e.message)}
  })
 }
 export function disconnect(reason=''){
- session++;clearInterval(poll);clearTimeout(timer);clearTimeout(expiryTimer)
+ attempt++;session++;clearInterval(poll);clearTimeout(timer);clearTimeout(expiryTimer)
  token=null;expires=0;cycle=null;seen.clear();uploaded.clear();handlers.state(reason)
 }
 export function schedule(delay=1800){

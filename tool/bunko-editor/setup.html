@@ -9,7 +9,7 @@
 <li><a href="https://console.cloud.google.com/">Google Cloud コンソール</a>でこのエディタ用のプロジェクトを選ぶか作成し、<a href="https://console.cloud.google.com/apis/library/drive.googleapis.com">Google Drive API</a>を有効にします。</li>
 <li>Google Auth Platform の「ブランディング」「対象」でアプリと利用者を設定します。テスト公開の場合は、PCとスマホで使うGoogleアカウントをテストユーザーに登録します。</li>
 <li>「データアクセス」で <code>https://www.googleapis.com/auth/drive.appdata</code>（同期用）と <code>https://www.googleapis.com/auth/drive.file</code>（ChatGPTとの受け渡し用）の権限を設定します。</li>
-<li><a href="https://console.cloud.google.com/auth/clients">クライアント</a>で「ウェブ アプリケーション」のOAuthクライアントを作成し、「承認済みの JavaScript 生成元」に <code>https://ld1kanae.github.io</code> を登録します。</li>
+<li><a href="https://console.cloud.google.com/auth/clients">クライアント</a>で「ウェブ アプリケーション」のOAuthクライアントを作成し、「承認済みの JavaScript 生成元」に <code>https://ld1kanae.github.io</code> を登録します。「このタブでログイン」を使う場合は、同じクライアントの「承認済みのリダイレクト URI」に <code>https://ld1kanae.github.io/tool/bunko-editor.html</code> を追加して保存します。</li>
 <li>PCとスマホの「同期設定」に、同じ <code>.apps.googleusercontent.com</code> で終わるクライアントIDを入れます。クライアントシークレットは不要です。各端末で「Googleログインを準備」→「Googleでログインして接続」を押し、同じアカウントで認証してください。表示されたメールアドレスと本棚の同期範囲を確認して開始します。</li>
 </ol>
 <h3>使い方</h3>
