@@ -1,0 +1,141 @@
+import {rubyRenderer} from './formatter.js'
+import {centerPoint,pointRect} from '../../aozora_viewer/reader-points.js'
+
+const $=id=>document.getElementById(id)
+const pages=$('pages'),toc=$('toc'),desk=$('desk')
+let blocks,paragraphs,chapters,book,whole,savePoint,font=18,ruby=true,timer
+function current(){
+ if(!whole||!blocks.length)return null
+ if(!pages.scrollLeft)return pages.scrollWidth<=pages.clientWidth?book.mark:null
+ const point=centerPoint(pages,paragraphs,blocks)
+ if(!point)return book.mark
+ const b=blocks[point.block]
+ return {id:b.id,line:b.line,offset:point.offset,context:b.text.slice(point.offset,point.offset+32)}
+}
+function restore(mark){
+ if(!mark)return
+ let targets=blocks.filter(b=>b.id===mark.id)
+ if(!targets.length)return
+ let b=targets[Math.min(targets.length-1,mark.line)],offset=mark.offset
+ if(mark.context&&!b.text.startsWith(mark.context,offset)){
+  const match=targets.filter(t=>t.text.includes(mark.context)).sort((a,b)=>Math.abs(a.line-mark.line)-Math.abs(b.line-mark.line))[0]
+  if(match){b=match;offset=b.text.indexOf(mark.context)}
+ }
+ const r=pointRect(paragraphs[b.index],b,{offset})||paragraphs[b.index].getBoundingClientRect()
+ pages.scrollLeft+=(r.left+r.right)/2-pages.getBoundingClientRect().left-pages.clientWidth/2
+}
+function remember(){
+ clearTimeout(timer)
+ if(whole&&book&&pages.clientWidth)savePoint(book,current())
+}
+function progress(){
+ const edge=pages.getBoundingClientRect().right
+ toc.selectedIndex=Math.max(0,chapters.findLastIndex(c=>c.getBoundingClientRect().right>=edge-80))
+ const width=pages.scrollWidth-pages.clientWidth
+ $('progress').textContent=(width?Math.round(Math.abs(pages.scrollLeft)/width*100):100)+'%'
+}
+pages.onscroll=()=>{progress();clearTimeout(timer);timer=setTimeout(remember,350)}
+pages.onwheel=e=>{
+ if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.ctrlKey){e.preventDefault();pages.scrollLeft-=e.deltaY*(e.deltaMode?30:1)}
+}
+toc.onchange=()=>{const h=chapters[toc.selectedIndex];pages.scrollLeft+=h.getBoundingClientRect().right-pages.getBoundingClientRect().right+22}
+function draw(items,mark){
+ const rubyLine=rubyRenderer(book.dict,ruby)
+ pages.style.fontSize=font+'px'
+ pages.replaceChildren();toc.replaceChildren();blocks=[];paragraphs=[];chapters=[]
+ for(const d of items){
+  toc.add(new Option(d.name,d.id))
+  const h=document.createElement('h2');h.textContent=d.name;pages.append(h);chapters.push(h)
+  d.text.split('\n').forEach((text,line)=>{
+   const div=document.createElement('div')
+   const index=blocks.length
+   blocks.push({id:d.id,index,line,text,segments:[{text,start:0,end:text.length}]})
+   div.dataset.block=index;rubyLine(div,text);paragraphs.push(div);pages.append(div)
+  })
+ }
+ pages.scrollLeft=0;restore(mark);progress()
+ document.querySelector('[data-act=ruby]').setAttribute('aria-pressed',ruby)
+}
+function markdown(d){
+ const md=$('md')
+ md.replaceChildren()
+ // Keep imported material inert. Render simple flowcharts without third-party scripts.
+ const parts=d.text.split(/^```mermaid\s*$|^```\s*$/gm)
+ if(d.kind==='plot'&&/^(flowchart|graph)\s/.test(d.text))parts.unshift('')
+ parts.forEach((part,i)=>{
+  if(i%2&&flowchart(md,part))return
+  for(const line of part.split('\n')){
+   const match=line.match(/^(#{1,5}) (.*)/)
+   const el=document.createElement(match?'h'+match[1].length:'div')
+   el.textContent=match?match[2]:line||'　';md.append(el)
+  }
+ })
+ md.scrollTop=0
+}
+function flowchart(md,source){
+ const labels=new Map(),edges=[]
+ const lines=source.trim().split(/\n|;/).map(s=>s.trim()).filter(Boolean)
+ if(!/^(flowchart|graph) (TD|TB|LR)$/.test(lines.shift()))return false
+ for(const line of lines){
+  let last
+  for(const token of line.split(/\s*-->\s*/)){
+   const m=token.match(/^([\w-]+)(?:\["?([^\]]+?)"?\])?$/)
+   if(!m)return false
+   if(!labels.has(m[1])||m[2])labels.set(m[1],m[2]||m[1])
+   if(last)edges.push([last,m[1]])
+   last=m[1]
+  }
+ }
+ if(!labels.size||labels.size>150)return false
+ const depths=new Map([...labels.keys()].map(k=>[k,0]))
+ for(let i=0;i<labels.size;i++)for(const [a,b] of edges)depths.set(b,Math.max(depths.get(b),depths.get(a)+1))
+ if(Math.max(...depths.values())>=labels.size)return false
+ const rows=[],nodes=new Map()
+ for(const [key,d] of depths)(rows[d]??=[]).push(key)
+ const width=240*Math.max(...rows.map(r=>r.length))
+ function svg(tag,attrs,parent){
+  const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+  for(const k in attrs)el.setAttribute(k,attrs[k])
+  parent.append(el);return el
+ }
+ const root=svg('svg',{viewBox:'0 0 '+width+' '+rows.length*96},md)
+ root.style.maxWidth=width+'px'
+ rows.forEach((r,i)=>r.forEach((k,j)=>nodes.set(k,[(j+.5)*width/r.length,i*96+30])))
+ for(const [a,b] of edges){
+  const [x,y]=nodes.get(a),[u,v]=nodes.get(b)
+  svg('path',{d:'M'+x+' '+(y+22)+' L'+u+' '+(v-24)+' m-5 -7 l5 7 5 -7',stroke:'#427d86',fill:'none'},root)
+ }
+ for(const [k,[x,y]] of nodes){
+  svg('rect',{x:x-111,y:y-22,width:222,height:44,rx:8,fill:'#f7f7f8',stroke:'#427d86'},root)
+  const t=svg('text',{x,y:y+5,'text-anchor':'middle'},root);t.textContent=labels.get(k)
+  if(t.getComputedTextLength()>210){t.setAttribute('textLength',210);t.setAttribute('lengthAdjust','spacingAndGlyphs')}
+ }
+ return true
+}
+let items
+export function read(b,d,save){
+ if(book)closeRead()
+ book=b;whole=!d;savePoint=save
+ const note=d&&d.kind!=='story'
+ desk.classList.remove('open')
+ desk.classList.toggle('split',!!d&&innerWidth>900)
+ $('reader').hidden=false;pages.hidden=!!note;$('md').hidden=!note
+ toc.hidden=!!note
+ for(const el of document.querySelectorAll('#reader footer,#reader [data-act=ruby],#reader [data-act=smaller],#reader [data-act=larger]'))el.hidden=!!note
+ if(note)return markdown(d)
+ items=d?[d]:b.docs.filter(x=>x.kind==='story')
+ draw(items,whole?b.mark:null)
+}
+export function closeRead(){
+ remember();book=null;whole=false;desk.classList.remove('split');$('reader').hidden=true
+}
+export function adjust(action){
+ if(action==='next'||action==='prev'){pages.scrollBy({left:pages.clientWidth*.85*(action==='next'?-1:1),behavior:'smooth'});return}
+ const mark=current(),ratio=pages.scrollLeft/Math.max(1,pages.scrollWidth-pages.clientWidth)
+ if(action==='ruby')ruby=!ruby
+ else font=Math.min(36,Math.max(12,font+(action==='larger'?2:-2)))
+ draw(items,mark);if(!whole)pages.scrollLeft=ratio*(pages.scrollWidth-pages.clientWidth)
+}
+addEventListener('pagehide',remember)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)remember()})
+
