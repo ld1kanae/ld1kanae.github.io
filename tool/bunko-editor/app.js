@@ -1,3 +1,5 @@
+import * as drive from './drive.js'
+import {compare,valid} from './versions.js'
 import {defaults,convert} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
 import {read,closeRead,adjust,refresh,remoteMark} from './reader.js'
@@ -19,6 +21,8 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
 let books=[],book,doc,history,toastTimer,composing=false,before
+const device=localStorage.getItem('bunko:device')||uid()
+localStorage.setItem('bunko:device',device)
 const histories=new Map(),positions=new Map()
 const story=b=>b.docs.filter(d=>d.kind==='story')
 const size=t=>Array.from(t.replace(/\n/g,'')).length
@@ -53,8 +57,9 @@ let pending=0
 const failures=new Set()
 function savedLabel(b){
  if(failures.has(b.id))return '保存失敗'
- if(!cloud.available(b))return '端末に保存'
- return b.dirty||b.markDirty?(navigator.onLine?'同期待ち':'オフライン'):'同期済み'
+ if(drive.driveReady())return driveState==='同期失敗'?'同期失敗':drive.saved(b)?'Drive保存済み':'同期待ち'
+ if(!cloud.connected())return drive.clientID()?'端末保存・未接続':'端末に保存'
+ return cloud.waiting(b)?'同期中':'接続中'
 }
 async function store(b,edit,removed){
  pending++
@@ -63,12 +68,13 @@ async function store(b,edit,removed){
  finally{pending--}
 }
 function save(b=book,edit,removed){
- b.at=Date.now();b.rev=uid();b.dirty=true
- store(b,edit,removed);cloud.schedule(b)
+ b.at=Date.now();b.rev=uid()
+ b.clock??={};b.clock[device]=(b.clock[device]||0)+1
+ store(b,edit,removed);cloud.schedule(b);drive.schedule()
 }
 function mark(b,point){
  if(JSON.stringify(point)===JSON.stringify(b.mark))return
- b.mark=point;b.markAt=Date.now();b.markDirty=true;store(b);cloud.schedule(b,250)
+ b.mark=point;b.markAt=Math.max(Date.now(),(b.markAt||0)+1);store(b);cloud.schedule(b,250);drive.schedule(800)
 }
 addEventListener('beforeunload',e=>{if(pending||failures.size){e.preventDefault();e.returnValue=true}})
 function shelf(){
@@ -211,27 +217,93 @@ function fresh(raw){
  return b
 }
 function report(e){toast(e.message||String(e))}
-window.addEventListener("online",()=>books.forEach(cloud.flush))
-document.addEventListener("visibilitychange",()=>{if(document.hidden)books.forEach(cloud.flush)})
-// Accept either JSON or the literal Web config copied from Firebase Console.
-function parseConfig(value){
- const source=value.trim().replace(/^const\s+firebaseConfig\s*=\s*/,'').replace(/;\s*$/,'')
- const json=source.replace(/([{,]\s*)([a-zA-Z]+)\s*:/g,'$1"$2":').replace(/,\s*}$/,'}')
- const c=JSON.parse(json)
- if(!c.apiKey||!c.projectId||c.private_key||
-   !/^https:\/\/[\w.-]+\.(firebaseio\.com|firebasedatabase\.app)\/?$/.test(c.databaseURL)||
-   !/^[-\w]+\.firebaseapp\.com$/.test(c.authDomain))throw Error()
- return JSON.stringify(c)
+let driveState=''
+function driveStatus(value,error){
+ driveState=value
+ if(error)toast(error)
+ else if(value&&!drive.driveReady())toast(value)
+ syncState()
+ const line=$('driveStatus')
+ if(line)line.textContent=value||'端末に保存'
 }
 function configDialog(){
- dialog('同期設定','<div class="stack"><small id="account"></small><div id="authButtons" class="stack"></div><details><summary>Firebase 接続設定</summary><p>Google 認証と Realtime Database を有効にし、本人だけが読み書きできるルールを適用してください。</p><a href="bunko-editor/setup.html" target="_blank" rel="noopener">設定手順</a><textarea id="config" placeholder="Firebase の firebaseConfig または JSON" rows="6"></textarea><button data-act="configSave">保存して再読み込み</button></details><small>このブラウザの本棚をログイン先に同期します。ログアウト後も原稿はこの端末に残ります。</small></div>')
- $('account').textContent=cloud.connected()||'端末内に保存中'
- $('config').value=cloud.config()
- content.querySelector('details').open=!cloud.config()
- const panel=$('authButtons')
+ dialog('同期設定','<div class="stack"></div>')
+ const panel=content.firstChild
+ const state=el('small',driveState||(drive.clientID()?'Driveに再接続してください':'端末に保存中'))
+ state.id='driveStatus'
+ panel.append(el('b','Google Drive で自動同期'),state)
+ if(drive.driveReady()){
+  panel.append(btn('今すぐ同期',()=>drive.sync(),'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();configDialog()}))
+ }else{
+  const input=el('input')
+  input.placeholder='OAuth クライアントID';input.value=drive.clientID()
+  const prepare=btn('Googleログインを準備',async()=>{
+   prepare.disabled=true
+   try{
+    await drive.prepare()
+    const login=btn('Googleでログインして接続',async()=>{
+     login.disabled=true
+     try{await drive.login(input.value.trim());configDialog()}
+     catch(e){state.textContent=e.message;login.disabled=false}
+    },'primary')
+    prepare.replaceWith(login)
+   }catch(e){state.textContent=e.message;prepare.disabled=false}
+  },'primary')
+  panel.append(el('small','PCとスマホで同じクライアントIDとGoogleアカウントを使います。ログイン後に接続を確認すると、本棚全体を同期します。'),input,prepare)
+ }
+ const help=el('a','Driveの初期設定・使い方')
+ help.href='bunko-editor/setup.html';help.target='_blank';help.rel='noopener'
+ panel.append(help,el('hr'),btn('端末同士で直接同期する',peerDialog))
+}
+let codeOut='',pairStage='',checkCode=''
+function peerDialog(){
+ dialog('端末間の同期','<div class="stack"></div>')
+ const panel=content.firstChild
+ const info=t=>panel.append(el('small',t))
+ function run(label,fn){
+  const button=btn(label,async()=>{
+   button.disabled=true
+   try{await fn()}catch(e){button.disabled=false;panel.append(el('p',e.message))}
+  },'primary')
+  panel.append(button)
+ }
+ function input(hint){
+  const t=el('textarea');t.rows=3;t.placeholder=hint;t.spellcheck=false
+  panel.append(t)
+  const f=el('input');f.type='file';f.accept='.txt'
+  f.onchange=async()=>{if(f.files[0])t.value=await f.files[0].text()}
+  info('コードをファイルで受け取った場合');panel.append(f)
+  return t
+ }
  if(cloud.connected()){
-  panel.append(btn('今すぐ同期',()=>{modal.close();books.forEach(cloud.flush)}),btn('ログアウト',()=>cloud.logout().catch(report)))
- }else if(cloud.config())panel.append(btn('Googleでログイン',()=>{modal.close();cloud.login().then(()=>toast('ログインしました')).catch(report)},'primary'))
+  info('接続中です。本棚と読書位置の変更を相互に反映します。')
+  run('今すぐ同期',()=>{books.forEach(cloud.flush);modal.close()})
+ }else if(pairStage==='verify'){
+  info('両方の端末に同じ確認番号が表示されている場合だけ、両方で同期を開始してください。作品・資料・メモ・読書位置を含む本棚全体が相手に渡ります。')
+  panel.append(el('h2',checkCode))
+  run('番号が一致・本棚を同期する',()=>{pairStage='waiting';peerDialog();cloud.approve()})
+ }else if(pairStage==='waiting'){
+  info('相手の端末での確認を待っています。')
+ }else if(pairStage==='connecting'){
+  info('直接接続中です。接続できない場合は両端末を同じWi-Fiにつなぎ、コードを作り直してください。')
+ }else if(codeOut){
+  const first=pairStage==='offer',name=first?'招待コード':'返信コード'
+  info(name+'をもう一方の端末に渡してください。このページは開いたままにします。')
+  const out=el('textarea');out.rows=3;out.readOnly=true;out.value=codeOut;out.onclick=()=>out.select();panel.append(out)
+  run(name+'をコピー',async()=>{await navigator.clipboard.writeText(codeOut);out.select()})
+  panel.append(btn(name+'をファイルに保存',()=>download(name+'.txt',codeOut,'text/plain')))
+  if(first){
+   const t=input('相手の返信コードを貼り付け')
+   run('返信を読み込んで接続',async()=>{await cloud.complete(t.value);if(pairStage==='offer'){pairStage='connecting';peerDialog()}})
+  }else info('招待した端末に返信コードを入力すると、確認番号が表示されます。')
+ }else{
+  info('同じWi-Fiなど、直接通信できる環境で両方の端末を開きます。接続コードは自分の端末間だけで交換してください。')
+  run('この端末から招待する',async()=>{codeOut=await cloud.invite();pairStage='offer';peerDialog()})
+  const t=input('招待された場合は、招待コードを貼り付け')
+  run('招待を受けて返信コードを作る',async()=>{codeOut=await cloud.answer(t.value);pairStage='answer';peerDialog()})
+ }
+ if(pairStage||cloud.connected())panel.append(btn('切断・やり直し',()=>{cloud.stop();peerDialog()}))
+ const help=el('a','使い方と接続条件');help.href='bunko-editor/setup.html';help.target='_blank';help.rel='noopener';panel.append(help)
 }
 function projectURL(){
  if(!book.project)return 'https://chatgpt.com/'
@@ -265,37 +337,31 @@ function handoff(text){
 function sendDialog(){
  const b=book,d=doc
  const actions=[['本文と依頼文をコピーして開く',()=>handoff(b.prompt+'\n\n'+d.name+'\n'+d.text)],['ChatGPTの回答を貼り付けて保存',importText],['プロジェクトURL・依頼文を設定',configureProject]]
- if(!cloud.available(b))actions.push([cloud.connected()?'この本のアカウントに切り替える':'Drive連携の設定',configDialog])
- else if(!cloud.driveReady())actions.push(['Google Driveに接続',()=>cloud.authorize().then(sendDialog).catch(report)])
+ if(!drive.driveReady())actions.push(['Driveに接続',configDialog])
  else{
   actions.unshift(['Driveに新規保存・上書きして感想を依頼',async()=>{
-   try{toast('Driveに保存中…');const file=await cloud.send(b,d)
+   try{toast('Driveに保存中…');const file=await drive.send(b,d)
     if(book===b)handoff('Google Driveの「'+d.name+'」 https://drive.google.com/open?id='+file.id+'\n'+b.prompt)
    }catch(e){report(e)}
   }])
   actions.push(['作品フォルダのリンクを表示',async()=>{
-   try{const url=await cloud.folderURL(b);dialog('Drive の作品フォルダ','<input readonly>');content.firstChild.value=url;content.firstChild.select()}catch(e){report(e)}
+   try{const url=await drive.folderURL(b);dialog('Drive の作品フォルダ','<input readonly>');content.firstChild.value=url;content.firstChild.select()}catch(e){report(e)}
   }])
   for(const kind of ['ref','memo','plot'])actions.push([kinds[kind]+'をDriveから受信',async()=>{
    try{
-    const text=await cloud.inbox(b,kind)
+    const text=await drive.inbox(b,kind)
     if(!text)return toast(kinds[kind]+'受信.md は空です。ChatGPTから書き込めます')
     const d=makeDoc(kinds[kind]+' '+new Date().toLocaleString('ja-JP'),kind,text)
     b.docs.push(d);save(b);if(book===b)select(d)
    }catch(e){report(e)}
   }])
  }
+
  choices('ChatGPT 連携',actions)
 }
 const actions={
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
  home:shelf,cancel:()=>modal.close(),cloud:configDialog,
- configSave:()=>{
-  let value=$('config').value.trim()
-  try{if(value)value=parseConfig(value)}
-  catch{return alert('Webアプリの設定に databaseURL、authDomain、apiKey、projectId があるか確認してください')}
-  localStorage.setItem('bunko:firebase',value);location.reload()
- },
  menu:()=>desk.classList.toggle(innerWidth<=900?'open':'fold'),
  renameBook:()=>ask('書名を変更',book.name,name=>{book.name=name;save();lists()}),
  manage:()=>manage(doc),undo:()=>travel('undo'),redo:()=>travel('redo'),
@@ -334,56 +400,89 @@ $('files').onchange=async e=>{
 $('backupFile').onchange=async e=>{
  try{
   const b=fresh(JSON.parse(await e.target.files[0].text()))
-  if(b.mark){b.markAt=Date.now();b.markDirty=true}
+  if(b.mark){b.markAt=Math.max(Date.now(),(b.markAt||0)+1)}
   books.push(b);save(b);enter(b)
  }catch{toast('バックアップを読み込めませんでした')}finally{e.target.value=''}
 }
-const marks=new Map()
-const callbacks={
- error:s=>{toast(s);if(book)status(book,'同期失敗')},
- ready:owner=>{books.forEach(b=>{if(!b.owner||b.owner===owner)cloud.schedule(b)})},
- saved:b=>store(b),
- point:(id,p,owner)=>{
-  marks.set(id,p)
-  const b=books.find(b=>b.id===id)
-  if(b&&(!b.owner||b.owner===owner)&&p.at>(b.markAt||0)){b.mark=p.mark;b.markAt=p.at;b.markDirty=false;store(b);remoteMark(b)}
- },
- receive:(id,other,owner)=>{
-  const b=books.find(x=>x.id===id)
-  if(b&&(b.owner&&b.owner!==owner||other.rev===b.base||other.rev===b.rev))return
-  const p=marks.get(id)
-  const remote={...other,id,owner,base:other.rev,dirty:false,mark:b?.mark||null,markAt:b?.markAt||0,markDirty:b?.markDirty||false}
-  if(p&&p.at>remote.markAt){remote.mark=p.mark;remote.markAt=p.at;remote.markDirty=false}
-  const stale=b?b.docs.filter(d=>!remote.docs.some(x=>x.id===d.id&&x.text===d.text)).map(d=>d.id):[]
-  if(!b)books.push(remote)
-  else{
-   cloud.retire(b)
-   if(b.dirty||composing&&book===b){
-    const conflict=fresh(b);conflict.name+='（競合・端末の控え）'
-    if(book===b){
-     const active=conflict.docs[b.docs.indexOf(doc)]
-     active.text=draft.value
-     if(!$('reader').hidden)closeRead()
-     book=conflict;doc=active;histories.set(active.id,history);lists()
-    }
-    books.push(conflict);save(conflict);toast('別の端末の変更を検出し、端末の原稿を別の本に保存しました')
+function syncState(message){
+ if(message){
+  pairStage=codeOut=checkCode=''
+  if(modal.open&&$('caption').textContent==='端末間の同期')modal.close()
+  toast(message)
+ }
+ const on=cloud.connected()
+ for(const button of document.querySelectorAll('[data-act=cloud]'))button.textContent=on?'直接接続中':drive.driveReady()?'Drive同期':'同期設定'
+ if(book)status(book,savedLabel(book))
+}
+function receive(remote){
+ if(!valid(remote))throw Error('形式が違います')
+ const b=books.find(x=>x.id===remote.id)
+ if(!b){books.push(remote);store(remote);if(!book)shelf();return}
+ let order=compare(b,remote)
+ if(order==='conflict'&&!composing){
+  const loser=b.rev>remote.rev?remote:b
+  if(!books.some(x=>x.id===loser.rev)){
+   const conflict=fresh(loser)
+   conflict.name+='（競合時の控え）';conflict.id=conflict.rev=loser.rev;conflict.at=loser.at
+   // Derive distinct stable document IDs so both peers identify the same backup.
+   for(const [i,d] of conflict.docs.entries()){
+    const id=loser.docs[i].id
+    const next=id.replace(/[0-9a-f]/gi,(c,j)=>(parseInt(c,16)^parseInt(loser.rev[j],16)).toString(16))
+    if(conflict.mark?.id===d.id)conflict.mark.id=next
+    d.id=next
    }
-   for(const key of stale)histories.delete(key)
-   books[books.indexOf(b)]=remote
-   if(book===b){
-    const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
-    const reading=!$('reader').hidden&&!desk.classList.contains('split')
-    if(modal.open){modal.close();toast('別端末の更新を反映しました')}
-    if(!reading){book=remote;select(d)}
-    else{closeRead();book=remote;select(d);read(book,null,mark)}
-   }
+   books.push(conflict);store(conflict);cloud.schedule(conflict);drive.schedule()
+   toast('両方で編集されたため、別の本にもう一方の原稿を残しました')
   }
-  store(remote,null,stale);if(remote.markDirty)cloud.schedule(remote);if(!book)shelf()
+  order=loser===remote?'local':'remote'
+ }
+ const newerMark=(remote.markAt||0)>(b.markAt||0)
+ if(order==='equal'||order==='local'||order==='conflict'&&b.rev>remote.rev){
+  if(newerMark){b.mark=remote.mark;b.markAt=remote.markAt;store(b);remoteMark(b)}
+  if(order!=='equal'||(b.markAt||0)>(remote.markAt||0))cloud.schedule(b)
+  return
+ }
+ cloud.cancel(b)
+ if(!newerMark){remote.mark=b.mark;remote.markAt=b.markAt}
+ if(order==='conflict'||composing&&book===b){
+  const conflict=fresh(b);conflict.name+='（競合・端末の控え）'
+  if(book===b){
+   const active=conflict.docs[b.docs.indexOf(doc)]
+   active.text=draft.value
+   if(!$('reader').hidden)closeRead()
+   book=conflict;doc=active;histories.set(active.id,history);lists()
+  }
+  books.push(conflict);save(conflict);toast('両方で編集されたため、端末の原稿を別の本にも残しました')
+ }
+ const stale=b.docs.filter(d=>!remote.docs.some(x=>x.id===d.id&&x.text===d.text)).map(d=>d.id)
+ for(const key of stale)histories.delete(key)
+ books[books.indexOf(b)]=remote
+ if(book===b){
+  const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
+  const reading=!$('reader').hidden&&!desk.classList.contains('split')
+  if(modal.open&&!['端末間の同期','同期設定'].includes($('caption').textContent))modal.close()
+  if(!$('reader').hidden)closeRead()
+  book=remote;select(d);if(reading)read(book,null,mark)
+ }
+ store(remote,null,stale)
+ if(!book)shelf()
+}
+const callbacks={
+ state:syncState,receive,
+ verify:code=>{checkCode=code;pairStage='verify';codeOut='';peerDialog()},
+ ready:()=>{
+  if(modal.open)modal.close()
+  books.forEach(cloud.flush);syncState();toast('直接接続しました')
  }
 }
 async function start(){
  try{books=await loadBooks(histories);shelf()}catch{alert('保存領域を開けませんでした');return}
- cloud.init(callbacks).catch(()=>toast("同期に接続できません。端末に保存します"))
+ for(const b of books){
+  for(const key of ['owner','dirty','base','markDirty'])delete b[key]
+ }
+ cloud.init(callbacks)
+ drive.init(device,{books:()=>books,state:driveStatus,receive})
+ syncState()
  return true
 }
 // Keep the editor toolbar inside the visible area when the mobile keyboard opens.

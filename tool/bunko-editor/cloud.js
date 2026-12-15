@@ -1,126 +1,138 @@
-// Firebase Web app configuration is local to this browser. No service credentials.
-const cdn='https://www.gstatic.com/firebasejs/11.10.0/firebase-'
-let auth,db,A,D,user,callbacks,token,expires,app
-const sending=new Map(),retired=new WeakSet()
-export function retire(b){retired.add(b);clearTimeout(timers.get(b.id))}
-const timers=new Map(),busy=new Set(),waiting=new Set()
-export const connected=()=>user?.email
-export const available=b=>!!user&&(!b.owner||b.owner===user.uid)
-export const config=()=>localStorage.getItem('bunko:firebase')||''
-export async function init(cb){
- callbacks=cb
- if(!config())return
- const settings=JSON.parse(config())
- if(!/^https:\/\/[\w.-]+\.(firebaseio\.com|firebasedatabase\.app)\/?$/.test(settings.databaseURL)||!/^[-\w]+\.firebaseapp\.com$/.test(settings.authDomain))throw Error('FirebaseのdatabaseURLまたはauthDomainを確認してください')
- const F=await import(cdn+'app.js')
- A=await import(cdn+'auth.js');D=await import(cdn+'database.js')
- app=F.initializeApp(settings);auth=A.getAuth(app);db=D.getDatabase(app)
- await auth.authStateReady()
- if(auth.currentUser)start(auth.currentUser)
+// Direct, manually signalled WebRTC. No STUN, TURN, account or signalling server.
+let peer,channel,callbacks,localOK=false,remoteOK=false,active=false
+let chunks=[],length=0,outbox=[],sending=false
+const timers=new Map(),pending=new Map()
+const limit=64*1024*1024
+export const connected=()=>active
+export const waiting=b=>pending.has(b.id)||timers.has(b.id)
+export function init(cb){callbacks=cb}
+export function stop(reason='切断しました'){
+ const pc=peer
+ peer=channel=null;active=localOK=remoteOK=sending=false
+ chunks=[];length=0;outbox=[];pending.clear()
+ for(const timer of timers.values())clearTimeout(timer)
+ timers.clear()
+ pc?.close()
+ if(pc)callbacks.state(reason)
 }
-const ref=path=>D.ref(db,'bunko/'+user.uid+'/'+path)
-function start(u){
- if(user)return
- user=u
- const error=()=>callbacks.error('同期できません。接続設定と権限を確認してください')
- for(const [path,handler] of [['books',callbacks.receive],['marks',callbacks.point]]){
-  const listen=s=>{if(path==="books"&&s.val()?.rev===sending.get(s.key))return;try{handler(s.key,JSON.parse(s.val().data),user.uid)}catch{error()}}
-  D.onChildAdded(ref(path),listen,error);D.onChildChanged(ref(path),listen,error)
+function create(){
+ stop()
+ if(!window.RTCPeerConnection)throw Error('この端末では直接通信が使えません')
+ const pc=peer=new RTCPeerConnection({iceServers:[]})
+ pc.onconnectionstatechange=()=>{
+  if(pc===peer&&['failed','closed'].includes(pc.connectionState))stop('接続できません。ネットワークと接続コードを確認してください')
  }
- callbacks.ready(user.uid)
+ return pc
 }
-export async function login(){
- if(!auth)throw Error('Firebase設定を保存し、接続を確認してください')
- const result=await A.signInWithPopup(auth,new A.GoogleAuthProvider())
- start(result.user)
-}
-export async function logout(){
- if(auth)await A.signOut(auth)
- location.reload()
-}
-export function schedule(b,delay=1300){
- if(retired.has(b)||!user||b.owner&&b.owner!==user.uid)return
- clearTimeout(timers.get(b.id));timers.set(b.id,setTimeout(()=>flush(b),delay))
-}
-export async function flush(b){
- if(retired.has(b)||!user||b.owner&&b.owner!==user.uid)return
- if(busy.has(b.id)){waiting.add(b.id);return}
- busy.add(b.id)
- try{
-  if(b.dirty){
-   const {owner,base,dirty,mark,markAt,markDirty,...payload}=b
-   const data=JSON.stringify(payload),rev=b.rev
-   sending.set(b.id,rev)
-   const result=await D.runTransaction(ref('books/'+b.id),old=>{
-    if(old&&old.rev!==base&&old.rev!==rev)return
-    return {rev,data}
-   },{applyLocally:false})
-   if(retired.has(b))return
-   if(!result.committed){
-    callbacks.receive(b.id,JSON.parse(result.snapshot.val().data),user.uid)
-    return
-   }
-   b.base=rev;b.owner=user.uid;b.dirty=b.rev!==rev
-   callbacks.saved(b)
+async function describe(pc,description){
+ await pc.setLocalDescription(description)
+ if(pc.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(Error('通信経路を取得できません')),15000)
+  pc.onicegatheringstatechange=()=>{
+   if(pc.iceGatheringState==='complete'){clearTimeout(timeout);resolve()}
   }
-  if(b.markDirty){
-   const at=b.markAt,data=JSON.stringify({at,mark:b.mark})
-   const outcome=await D.runTransaction(ref('marks/'+b.id),old=>old&&old.at>at?undefined:{at,data},{applyLocally:false})
-   if(retired.has(b))return
-   if(at===b.markAt)b.markDirty=false
-   if(!outcome.committed)callbacks.point(b.id,JSON.parse(outcome.snapshot.val().data),user.uid)
-   callbacks.saved(b)
-  }
- }catch{callbacks.error('同期失敗。原稿は端末に保持しています')}
- finally{sending.delete(b.id);busy.delete(b.id);if(waiting.delete(b.id))schedule(b,100)}
-}
-export async function authorize(){
- if(!user)throw Error('先に同期設定でログインしてください')
- const provider=new A.GoogleAuthProvider()
- provider.addScope('https://www.googleapis.com/auth/drive.file')
- provider.setCustomParameters({login_hint:user.email})
- const result=await A.reauthenticateWithPopup(user,provider)
- token=A.GoogleAuthProvider.credentialFromResult(result).accessToken;expires=Date.now()+3300000
-}
-export const driveReady=()=>token&&Date.now()<expires
-async function drive(path,method='GET',body,upload=false){
- if(!driveReady())throw Error('Driveに再接続してください')
- const r=await fetch('https://www.googleapis.com/'+(upload?'upload/':'')+'drive/v3/files'+path,{
-  method,body,headers:{Authorization:'Bearer '+token,...(body&&!upload?{'Content-Type':'application/json'}:{})}
  })
- if(!r.ok)throw Error('Driveにアクセスできません（'+r.status+'）')
- return r
+ if(pc!==peer)throw Error('接続を中止しました')
+ const sdp=pc.localDescription.sdp
+ if(!sdp.includes('a=candidate:'))throw Error('直接通信できるネットワークが見つかりません')
+ return 'BUNKO1.'+btoa(JSON.stringify({type:description.type,sdp}))
 }
-async function locate(key){
- const q="trashed=false and appProperties has { key='bunko' and value='"+key+"' }"
- return (await (await drive('?q='+encodeURIComponent(q)+'&fields=files(id,name)')).json()).files[0]
+function decode(code,type){
+ try{
+  const text=code.trim().replace(/\s/g,'')
+  if(!text.startsWith('BUNKO1.')||text.length>64000)throw Error()
+  const data=JSON.parse(atob(text.slice(7)))
+  if(data.type!==type||!data.sdp.includes('m=application ')||/^m=(video|audio)/m.test(data.sdp))throw Error()
+  return {type,sdp:data.sdp}
+ }catch{throw Error(type==='offer'?'招待コードを確認してください':'返信コードを確認してください')}
 }
-async function folder(b){
- const f=await locate(b.id)
- if(f)return f.id
- return (await (await drive('','POST',JSON.stringify({name:b.name,mimeType:'application/vnd.google-apps.folder',appProperties:{bunko:b.id}}))).json()).id
+export async function invite(){
+ const pc=create()
+ attach(pc,pc.createDataChannel('bunko'))
+ return describe(pc,await pc.createOffer())
 }
-async function write(b,key,name,text){
- const existing=await locate(key)
- const meta={name,appProperties:{bunko:key}}
- if(!existing)meta.parents=[await folder(b)]
- const boundary='bunko-'+crypto.randomUUID()
- const form=new Blob([
-  '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
-  JSON.stringify(meta),'\r\n--'+boundary+'\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n',
-  text,'\r\n--'+boundary+'--\r\n'
- ],{type:'multipart/related; boundary='+boundary})
- return (await drive((existing?'/'+existing.id:'')+'?uploadType=multipart',existing?'PATCH':'POST',form,true)).json()
+export async function answer(code){
+ const offer=decode(code,'offer'),pc=create()
+ pc.ondatachannel=e=>{if(pc===peer&&!channel&&e.channel.label==='bunko')attach(pc,e.channel);else e.channel.close()}
+ await pc.setRemoteDescription(offer)
+ return describe(pc,await pc.createAnswer())
 }
-export const send=(b,d)=>write(b,b.id+'-'+d.id,d.name+'.txt',d.text)
-export async function inbox(b,kind){
- const key=b.id+'-in-'+kind
- const existing=await locate(key)
- if(!existing){
-  await write(b,key,({ref:'資料',memo:'メモ',plot:'プロット'})[kind]+'受信.md','')
-  return ''
+export async function complete(code){
+ if(!peer||peer.signalingState!=='have-local-offer')throw Error('招待コードを作り直してください')
+ await peer.setRemoteDescription(decode(code,'answer'))
+}
+async function verify(pc){
+ const fingerprints=[pc.localDescription,pc.remoteDescription].map(d=>d.sdp.match(/a=fingerprint:sha-256 ([0-9A-F:]+)/i)[1]).sort()
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprints.join('|')))
+ if(pc===peer)callbacks.verify([...new Uint8Array(hash).slice(0,4)].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase())
+}
+function attach(pc,ch){
+ channel=ch;ch.binaryType='arraybuffer';ch.bufferedAmountLowThreshold=65536
+ ch.onbufferedamountlow=()=>{if(pc===peer)pump()}
+ ch.onopen=()=>verify(pc).catch(()=>{if(pc===peer)stop('確認番号を作れませんでした')})
+ ch.onclose=ch.onerror=()=>{if(pc===peer)stop('接続が切れました。原稿は端末に残ります')}
+ ch.onmessage=e=>{
+  if(pc!==peer)return
+  try{
+   if(e.data==='accept'){remoteOK=true;activate();return}
+   if(!active)throw Error()
+   if(e.data==='end'){
+    const bytes=new Uint8Array(length)
+    let at=0
+    for(const part of chunks){bytes.set(part,at);at+=part.length}
+    chunks=[];length=0
+    const msg=JSON.parse(new TextDecoder().decode(bytes))
+    if(msg.ack){
+     if(pending.get(msg.id)===msg.ack){pending.delete(msg.id);callbacks.state()}
+    }else if(msg.book){
+     callbacks.receive(msg.book)
+     queue({ack:msg.key,id:msg.book.id})
+    }
+   }else{
+    if(!(e.data instanceof ArrayBuffer)||(length+=e.data.byteLength)>limit)throw Error()
+    chunks.push(new Uint8Array(e.data))
+   }
+  }catch{stop('同期データを読み取れませんでした')}
  }
- return (await drive('/'+existing.id+'?alt=media')).text()
 }
-export const folderURL=async b=>'https://drive.google.com/drive/folders/'+await folder(b)
+export function approve(){
+ if(!channel||channel.readyState!=='open')return
+ localOK=true;channel.send('accept');activate()
+}
+function activate(){
+ if(active||!localOK||!remoteOK)return
+ active=true;callbacks.ready()
+}
+function queue(msg){
+ const data=new TextEncoder().encode(JSON.stringify(msg))
+ if(data.length>limit){stop('同期できる一冊の上限は64 MiBです');return}
+ outbox.push({data,at:0});pump()
+}
+function pump(){
+ if(sending||!active)return
+ sending=true
+ try{
+  while(outbox.length&&channel.bufferedAmount<262144){
+   const packet=outbox[0]
+   const part=packet.data.subarray(packet.at,packet.at+12288)
+   channel.send(part);packet.at+=part.length
+   if(packet.at===packet.data.length){channel.send('end');outbox.shift()}
+  }
+ }catch{stop('通信が中断されました')}
+ finally{sending=false}
+}
+export function cancel(b){
+ clearTimeout(timers.get(b.id));timers.delete(b.id);pending.delete(b.id)
+}
+export function schedule(b,delay=700){
+ if(!active)return
+ cancel(b)
+ timers.set(b.id,setTimeout(()=>flush(b),delay))
+}
+export function flush(b){
+ if(!active)return
+ cancel(b)
+ const key=crypto.randomUUID()
+ pending.set(b.id,key);queue({book:b,key});callbacks.state()
+}
 

@@ -1,33 +1,33 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>文庫本エディタ｜同期設定</title>
-<style>body{max-width:42em;margin:4vh auto;padding:16px;line-height:1.9;color:#1a1a1e}a,h2{color:#427d86}pre{background:#f7f7f8;padding:12px;overflow:auto}</style>
-<h1>文庫本エディタの同期設定</h1>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>文庫本エディタ｜端末間同期</title>
+<style>body{max-width:42em;margin:4vh auto;padding:16px;line-height:1.9;overflow-wrap:anywhere;color:#1a1a1e}a,h2{color:#427d86}pre{background:#f7f7f8;padding:12px;overflow:auto}</style>
+<h1>文庫本エディタの端末間同期</h1>
 <p>未設定でもこのブラウザに保存できます。サイトデータを消すと端末の原稿も消えます。左メニューの「書き出し」で本ごとの控えを保存できます。本棚の「復元」は別の本として読み込みます。</p>
-<h2>端末間で本棚を共有する</h2>
-<ol><li><a href="https://console.firebase.google.com/">Firebase コンソール</a>で専用プロジェクトとウェブアプリを作成します。</li>
-<li>Authentication で Google ログインを有効にし、承認済みドメインに ld1kanae.github.io を追加します。</li>
-<li>Realtime Database をロックモードで作成します。専用データベースの「ルール」に次の内容を設定し公開します。既存の別サービスのルールは置き換えないでください。</li></ol>
-<pre>{
- "rules": {
-  "bunko": {
-   "$uid": {
-    ".read": "auth != null &amp;&amp; auth.uid === $uid",
-    ".write": "auth != null &amp;&amp; auth.uid === $uid"
-   }
-  }
- }
-}</pre>
-<p>各端末の「同期設定」にプロジェクト設定の Web アプリ用 firebaseConfig をそのまま、または下のような JSON で貼り付け、保存後に同じ Google アカウントでログインします。秘密鍵は入力しないでください。端末の未同期の本も送信されます。同期が済んでから端末を切り替えてください。</p>
-<pre>{
- "apiKey":"…",
- "authDomain":"….firebaseapp.com",
- "databaseURL":"https://….firebaseio.com",
- "projectId":"…",
- "appId":"…"
-}</pre>
+<h2>外出先から Google Drive で同期する</h2>
+<p>PCとスマホを同時に開く必要はありません。各端末でGoogle Driveに接続すると、原稿・資料・メモ・読書位置を本棚ごと同期します。端末ごとの編集履歴は送信しません。</p>
+<h3>初回の準備</h3>
+<ol>
+<li><a href="https://console.cloud.google.com/">Google Cloud コンソール</a>でこのエディタ用のプロジェクトを選ぶか作成し、<a href="https://console.cloud.google.com/apis/library/drive.googleapis.com">Google Drive API</a>を有効にします。</li>
+<li>Google Auth Platform の「ブランディング」「対象」でアプリと利用者を設定します。テスト公開の場合は、PCとスマホで使うGoogleアカウントをテストユーザーに登録します。</li>
+<li>「データアクセス」で <code>https://www.googleapis.com/auth/drive.appdata</code>（同期用）と <code>https://www.googleapis.com/auth/drive.file</code>（ChatGPTとの受け渡し用）の権限を設定します。</li>
+<li><a href="https://console.cloud.google.com/auth/clients">クライアント</a>で「ウェブ アプリケーション」のOAuthクライアントを作成し、「承認済みの JavaScript 生成元」に <code>https://ld1kanae.github.io</code> を登録します。</li>
+<li>PCとスマホの「同期設定」に、同じ <code>.apps.googleusercontent.com</code> で終わるクライアントIDを入れます。クライアントシークレットは不要です。各端末で「Googleログインを準備」→「Googleでログインして接続」を押し、同じアカウントで認証してください。表示されたメールアドレスと本棚の同期範囲を確認して開始します。</li>
+</ol>
+<h3>使い方</h3>
+<p>接続中は入力が一段落した時や、読み進めた時に送信します。表示中は30秒ごとに更新を確認します。端末を切り替える前に「Drive保存済み」を確認してください。すぐに反映したいときは「同期設定」の「今すぐ同期」を押します。</p>
+<p>タブを閉じたときや認証期限が切れたときは再接続してください。未送信の原稿は端末に残ります。オフライン中に両方で同じ本を編集した場合は、もう一方の原稿を「競合時の控え」として残します。読書位置には端末の時計を使います。</p>
+<p>自動同期用のデータは、通常のDrive一覧に表示されないアプリ専用領域に保存します。「接続を切る」はこのタブでの通信を停止します。端末とDriveに保存済みのデータは残ります。</p>
+<h2>端末同士で直接同期する</h2>
+<p>両方の端末で文庫本エディタを開きます。登録もログインも不要です。同じWi-Fiなど、端末同士が直接通信できるネットワークを使います。別の回線や、端末間通信を制限しているWi-Fiでは接続できないことがあります。</p>
+<ol><li>双方で「同期設定」から「端末同士で直接同期する」を開き、片方で「この端末から招待する」を押します。</li>
+<li>招待コードをコピーするかファイルに保存し、もう一方の端末に渡します。もう一方でコードを読み込んで返信コードを作ります。</li>
+<li>招待した端末に返信コードを渡して「返信を読み込んで接続」を押します。</li>
+<li>両方の確認番号を見比べ、同じなら両方で同期を開始します。コードには接続情報が含まれます。自分の端末間でのみ交換してください。</li></ol>
+<p>本棚全体を双方向で同期します。接続中は原稿、資料、メモ、設定、読書位置の変更が相手に届きます。履歴は端末ごとに保存されます。同じ本が別々に更新された場合は、片方を別の本として残します。読書位置は端末の時計を基準に新しい方を使います。</p>
+<p>ページを閉じた場合や通信が途切れた場合は、再度コード交換が必要です。外出中に片方だけで執筆した場合も、次に接続すると変更が反映されます。直接同期できない場合は「書き出し」と「復元」で本を移せます。</p>
 <h2>ChatGPT と受け渡す</h2>
 <p>紙飛行機からプロジェクトURLを登録できます。本文を直接コピーする場合はGoogle連携不要です。チャットで貼り付けて送信します。回答を手元に保存するには紙飛行機の「ChatGPTの回答を貼り付けて保存」から、資料・メモ・プロットのいずれかを選びます。</p>
-<p>Driveも使う場合は同じプロジェクトでGoogle Drive APIを有効にし、OAuth同意画面で drive.file 権限と必要なテストユーザーを設定します。紙飛行機からDriveに接続し、作品フォルダのリンクをChatGPTプロジェクトのソースに追加します。送信すると話ごとに同じファイルを更新します。</p>
-<p>「資料をDriveから受信」を最初に押すと作品フォルダに「資料受信.md」が作られます。ChatGPTのDriveアプリでそのファイルを更新できる場合、同じボタンで文章を取り込めます。メモ・プロットも同様です。更新権限がない場合は.mdか.txtをダウンロードし「資料を読み込む」で取り込みます。</p>
+<p>Drive接続中に紙飛行機から「Driveに新規保存・上書きして感想を依頼」を押すと、その話を通常のDrive上の作品フォルダへテキストとして書き出します。プロジェクトには必要に応じて作品フォルダのリンクを登録してください。チャットへの送信は手動です。</p>
+<p>「資料をDriveから受信」の初回操作で、空の「資料受信.md」が作られます。ChatGPT側でDriveファイルの編集が可能な場合、そこへ文章を書き込んでから同じ操作で取り込みます。メモ・プロットも同様です。</p>
 <p>図は Mermaid の基本的なフロー図に対応します。下のような .mmd ファイル、または Markdown 内の mermaid コードブロックが使えます。未対応の記法はテキストで表示します。</p>
 <pre>flowchart TD
 A[出会い] --> B[旅立ち]
