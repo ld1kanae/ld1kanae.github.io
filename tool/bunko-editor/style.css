@@ -218,3 +218,20 @@ footer button{font-size:13px}
  #mobileBar small{white-space:nowrap}
  #mobileBar{flex-wrap:wrap}
 }
+
+/* The same menu control stays above the slide-out drawer during both clicks. */
+#menuToggle{position:relative;z-index:4;touch-action:manipulation;flex:none}
+#desk.open #menuToggle{background:var(--surface);color:var(--accent)}
+#drawer .drawerActions{position:sticky;top:-10px;background:var(--surface);padding:8px 0 8px 54px;margin-top:-10px;z-index:1}
+#drawer .drawerActions button{white-space:nowrap;padding-inline:6px}
+#drawer input.titleInput,#editorHead input.titleInput{
+ flex:1 1 0;min-width:0;width:0;margin:0;padding:6px 8px;
+ font:inherit;font-size:16px;line-height:1.5;letter-spacing:normal;
+ border:1px solid var(--accent);border-radius:6px;background:white;
+ color:var(--text);user-select:text;-webkit-user-select:text
+}
+#editorHead input.titleInput{font-family:var(--font-body)}
+@media(max-width:520px){
+ #editorHead:has(.titleInput) .header-actions{display:none}
+ #drawer .drawerActions{padding-left:40px}
+}

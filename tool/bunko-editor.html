@@ -19,7 +19,7 @@
 <section id="desk" hidden>
 <div id="shade" data-act="menu"></div>
 <aside id="drawer">
-<div class="row"><button data-act="home" data-icon="left">本棚へ</button><i></i><button data-act="backup">書き出し</button></div>
+<div class="row drawerActions"><i></i><button data-act="backup">書き出し</button><button data-act="home" data-icon="left">本棚へ</button></div>
 <button id="bookName" data-act="renameBook"></button>
 <button data-act="whole" data-icon="book" class="wide">一冊まとめてプレビュー</button>
 <div id="lists"></div>
@@ -29,7 +29,7 @@
 <!-- 執筆画面は bunko-formatter.html をベースに拡張 -->
 <article id="workspace">
 <header id="editorHead">
-  <button data-act="menu" data-icon="menu" title="メニュー"></button>
+  <button id="menuToggle" aria-controls="drawer" aria-expanded="false" data-act="menu" data-icon="menu" title="メニュー"></button>
   <h1><em>文庫本</em>エディタ</h1>
   <button id="title" title="ダブルクリックで名前を変更"></button>
   <small id="status"></small>

@@ -78,6 +78,7 @@ function mark(b,point){
 }
 addEventListener('beforeunload',e=>{if(pending||failures.size){e.preventDefault();e.returnValue=true}})
 function shelf(){
+ setMenu(false)
  if(!$('reader').hidden)closeRead()
  stash();desk.hidden=true;$('home').hidden=false;book=doc=null
  const s=$('shelf');s.replaceChildren()
@@ -94,13 +95,13 @@ function stash(){
  if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop])
 }
 function enter(b){
- desk.classList.remove('open')
+ setMenu(false)
  $('home').hidden=true;desk.hidden=false;book=b
  select(b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
  status(b,savedLabel(b))
 }
 function select(d){
- stash();doc=d;desk.classList.remove('open')
+ stash();doc=d;setMenu(false)
  if(!$('reader').hidden)closeRead()
  before=null
  localStorage.setItem('last:'+book.id,d.id)
@@ -200,28 +201,69 @@ function rename(d){
   d.name=name;save();lists();refresh(d)
  })
 }
-// Wait for a second click before the single click rebuilds the list or opens a menu.
-let titleTimer,pendingTitle
+let titleTimer,pendingTitle,editing
+function cancelTitleClick(){
+ clearTimeout(titleTimer);pendingTitle=null
+}
+function setMenu(open){
+ cancelTitleClick()
+ desk.classList.toggle('open',open)
+ $('menuToggle').setAttribute('aria-expanded',String(open))
+}
+function editTitle(button,d){
+ cancelTitleClick()
+ if(editing||!book?.docs.includes(d)||!button.isConnected)return
+ const input=el('input','','titleInput')
+ input.type='text';input.maxLength=180;input.value=d.name
+ input.setAttribute('aria-label',d.kind==='story'?'話のタイトル':'名前')
+ input.autocomplete='off';input.enterKeyHint='done'
+ function finish(commit,focus=false){
+  if(editing!==finish)return
+  editing=null
+  const name=input.value.trim()
+  input.remove();button.hidden=false
+  if(commit&&name&&name!==d.name&&book?.docs.includes(d)){
+   d.name=name
+   if(doc===d)$('title').textContent=name
+   const item=$('lists').querySelector('[data-story-id="'+d.id+'"]')
+   if(item){
+    item.textContent=name
+    item.nextElementSibling.title=name+' の操作'
+   }else lists()
+   save();refresh(d)
+  }
+  if(focus&&button.isConnected)button.focus({preventScroll:true})
+ }
+ editing=finish
+ input.onblur=()=>finish(true)
+ input.onkeydown=e=>{
+  if(e.isComposing||e.keyCode===229)return
+  if(e.key==='Enter'||e.key==='Escape'){
+   e.preventDefault();e.stopPropagation();finish(e.key==='Enter',true)
+  }
+ }
+ button.hidden=true
+ button.after(input)
+ input.focus();input.select()
+}
 function titleEvents(button,d,single){
  button.title='ダブルクリックで名前を変更'
  button.onclick=e=>{
-  clearTimeout(titleTimer)
-  if(!e.detail){pendingTitle=null;single();return}
-  if(pendingTitle===button||e.detail===2){pendingTitle=null;rename(d);return}
+  if(pendingTitle===button||e.detail===2){editTitle(button,d);return}
+  cancelTitleClick()
   pendingTitle=button
   titleTimer=setTimeout(()=>{
    pendingTitle=null
    if(!modal.open&&book?.docs.includes(d)&&button.isConnected)single()
-  },400)
+  },500)
  }
- button.ondblclick=e=>{
-  clearTimeout(titleTimer);pendingTitle=null;e.preventDefault()
-  if(!modal.open)rename(d)
+ button.ondblclick=e=>{e.preventDefault();editTitle(button,d)}
+ button.onkeydown=e=>{
+  if(e.key==='F2'){e.preventDefault();editTitle(button,d)}
  }
 }
-
 function lists(){
- clearTimeout(titleTimer);pendingTitle=null
+ editing?.(false);cancelTitleClick()
  titleEvents($('title'),doc,()=>manage(doc))
  $('bookName').textContent=book.name;$('title').textContent=doc.name
  $('lists').replaceChildren()
@@ -235,7 +277,7 @@ function lists(){
    const row=el('div','','row')
    const more=btn('⋯',()=>manage(d));more.title=d.name+' の操作'
    const item=btn(d.name,()=>select(d),'item'+(d===doc?' on':''))
-   if(k==='story')titleEvents(item,d,()=>select(d))
+   if(k==='story'){item.dataset.storyId=d.id;titleEvents(item,d,()=>select(d))}
    row.append(item,more);group.append(row)
   }
   $('lists').append(group)
@@ -263,7 +305,7 @@ function manage(d){
  }
  const actions=[['名前を変更',()=>rename(d)],
  ['テキストを書き出す',()=>download(d.name+(d.kind==='story'?'.txt':'.md'),d.text,'text/plain')]]
- if(d.kind!=='story')actions.push(['資料を表示',()=>read(book,d,mark)])
+ if(d.kind!=='story')actions.push(['資料を表示',()=>{setMenu(false);read(book,d,mark)}])
  if(i)actions.push(['上へ移動',()=>move(i-1)])
  if(i<list.length-1)actions.push(['下へ移動',()=>move(i+1)])
  if(list.length>1||d.kind!=='story')actions.push(['削除',()=>{
@@ -481,7 +523,7 @@ function sendDialog(){
 const actions={
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
  home:shelf,cancel:()=>modal.close(),cloud:configDialog,
- menu:()=>desk.classList.toggle('open'),
+ menu:()=>setMenu(!desk.classList.contains('open')),
  renameBook:()=>ask('書名を変更',book.name,name=>{book.name=name;save();lists()}),
  manage:()=>manage(doc),undo:()=>travel('undo'),redo:()=>travel('redo'),
  copy:()=>copy(doc.text),copyOutput:()=>{triggerConvert();if(plain)copy(plain)},copyBook:()=>copy(story(book).map(d=>d.name+'\n'+d.text).join('\n\n')),
@@ -497,10 +539,15 @@ const actions={
   book.prompt=$('request').value;save();modal.close()
  },
  more:()=>choices('メニュー',[['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
- whole:()=>read(book,null,mark),preview:()=>read(book,doc.kind==='story'?{...doc,text:convert(doc.text,book.opts)}:doc,mark),closeRead,
+ whole:()=>{setMenu(false);read(book,null,mark)},preview:()=>read(book,doc.kind==='story'?{...doc,text:convert(doc.text,book.opts)}:doc,mark),closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(book))
 }
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!modal.open&&desk.classList.contains('open')){
+  setMenu(false);$('menuToggle').focus()
+ }
+})
 document.addEventListener('click',e=>{
  const key=e.target.closest('[data-act]')?.dataset.act
  if(!key)return
