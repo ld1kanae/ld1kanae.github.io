@@ -3,7 +3,7 @@
 [hidden]{display:none!important}
 body{margin:0;color:var(--text);font:15px/1.6 var(--font-ui);background:white;overflow:hidden}
 body,#desk,#home{height:100vh;height:100dvh}
-body{padding-top:env(safe-area-inset-top)}
+body{position:fixed;inset:0;bottom:auto;padding-top:env(safe-area-inset-top)}
 #home,#desk{height:100%}
 #home,aside,#md{overflow:auto}
 header,footer,.row,button{display:flex;align-items:center;gap:7px}
@@ -75,5 +75,15 @@ footer button{font-size:13px}
 #pages{padding:4vh 18px}
 #desk.split #reader{position:absolute}
 #home header{gap:7px}
+#content select{font-size:16px}
+#preview{bottom:12px;right:12px}
+#reader header{padding-top:max(7px,env(safe-area-inset-top))}
+#toc{flex:1}
+#reader header button,article footer button{flex-shrink:0}
+@media(max-height:480px){
+ header,footer{min-height:38px;padding-block:1px}
+ #draft{padding-block:8px 64px}
+ #preview{font-size:12px;padding:6px 12px;bottom:6px}
+}
 }
 

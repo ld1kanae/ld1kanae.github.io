@@ -3,7 +3,10 @@ import {centerPoint,pointRect} from '../../aozora_viewer/reader-points.js'
 
 const $=id=>document.getElementById(id)
 const pages=$('pages'),toc=$('toc'),desk=$('desk')
-let blocks,paragraphs,chapters,book,whole,savePoint,font=18,ruby=true,timer
+let blocks,paragraphs,chapters,book,whole,savePoint,timer,refreshTimer
+let font=Number(localStorage.getItem('bunko:font'))||18
+let ruby=localStorage.getItem('bunko:ruby')!=='off'
+let lastScroll=0,moved=false
 function current(){
  if(!whole||!blocks.length)return null
  if(!pages.scrollLeft)return pages.scrollWidth<=pages.clientWidth?book.mark:null
@@ -15,7 +18,7 @@ function current(){
 function restore(mark){
  if(!mark)return
  let targets=blocks.filter(b=>b.id===mark.id)
- if(!targets.length)return
+ if(!targets.length||!Number.isInteger(mark.line)||mark.line<0||!Number.isInteger(mark.offset))return
  let b=targets[Math.min(targets.length-1,mark.line)],offset=mark.offset
  if(mark.context&&!b.text.startsWith(mark.context,offset)){
   const match=targets.filter(t=>t.text.includes(mark.context)).sort((a,b)=>Math.abs(a.line-mark.line)-Math.abs(b.line-mark.line))[0]
@@ -26,7 +29,10 @@ function restore(mark){
 }
 function remember(){
  clearTimeout(timer)
- if(whole&&book&&pages.clientWidth)savePoint(book,current())
+ if(whole&&book&&pages.clientWidth&&moved){
+  moved=false
+  savePoint(book,current())
+ }
 }
 function progress(){
  const edge=pages.getBoundingClientRect().right
@@ -34,7 +40,24 @@ function progress(){
  const width=pages.scrollWidth-pages.clientWidth
  $('progress').textContent=(width?Math.round(Math.abs(pages.scrollLeft)/width*100):100)+'%'
 }
-pages.onscroll=()=>{progress();clearTimeout(timer);timer=setTimeout(remember,350)}
+pages.onscroll=()=>{
+ progress()
+ if(pages.scrollLeft===lastScroll)return
+ lastScroll=pages.scrollLeft;moved=true
+ clearTimeout(timer);timer=setTimeout(remember,350)
+}
+export function remoteMark(b){
+ if(b!==book||!whole||moved)return
+ pages.scrollLeft=0;restore(b.mark);lastScroll=pages.scrollLeft;progress()
+}
+export function refresh(d){
+ clearTimeout(refreshTimer)
+ if(!book||whole||items?.[0]!==d||pages.hidden)return
+ refreshTimer=setTimeout(()=>{
+  const pos=pages.scrollLeft
+  draw(items,null);pages.scrollLeft=pos;lastScroll=pages.scrollLeft
+ },180)
+}
 pages.onwheel=e=>{
  if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.ctrlKey){e.preventDefault();pages.scrollLeft-=e.deltaY*(e.deltaMode?30:1)}
 }
@@ -53,7 +76,7 @@ function draw(items,mark){
    div.dataset.block=index;rubyLine(div,text);paragraphs.push(div);pages.append(div)
   })
  }
- pages.scrollLeft=0;restore(mark);progress()
+ pages.scrollLeft=0;restore(mark);lastScroll=pages.scrollLeft;moved=false;progress()
  document.querySelector('[data-act=ruby]').setAttribute('aria-pressed',ruby)
 }
 function markdown(d){
@@ -122,18 +145,21 @@ export function read(b,d,save){
  $('reader').hidden=false;pages.hidden=!!note;$('md').hidden=!note
  toc.hidden=!!note
  for(const el of document.querySelectorAll('#reader footer,#reader [data-act=ruby],#reader [data-act=smaller],#reader [data-act=larger]'))el.hidden=!!note
- if(note)return markdown(d)
+ if(note){items=[];return markdown(d)}
  items=d?[d]:b.docs.filter(x=>x.kind==='story')
  draw(items,whole?b.mark:null)
 }
 export function closeRead(){
- remember();book=null;whole=false;desk.classList.remove('split');$('reader').hidden=true
+ clearTimeout(refreshTimer);remember();book=null;whole=false;desk.classList.remove('split');$('reader').hidden=true
 }
 export function adjust(action){
  if(action==='next'||action==='prev'){pages.scrollBy({left:pages.clientWidth*.85*(action==='next'?-1:1),behavior:'smooth'});return}
+ remember()
  const mark=current(),ratio=pages.scrollLeft/Math.max(1,pages.scrollWidth-pages.clientWidth)
  if(action==='ruby')ruby=!ruby
  else font=Math.min(36,Math.max(12,font+(action==='larger'?2:-2)))
+ localStorage.setItem('bunko:font',String(font))
+ localStorage.setItem('bunko:ruby',ruby?'on':'off')
  draw(items,mark);if(!whole)pages.scrollLeft=ratio*(pages.scrollWidth-pages.clientWidth)
 }
 addEventListener('pagehide',remember)

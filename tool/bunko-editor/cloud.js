@@ -5,6 +5,7 @@ const sending=new Map(),retired=new WeakSet()
 export function retire(b){retired.add(b);clearTimeout(timers.get(b.id))}
 const timers=new Map(),busy=new Set(),waiting=new Set()
 export const connected=()=>user?.email
+export const available=b=>!!user&&(!b.owner||b.owner===user.uid)
 export const config=()=>localStorage.getItem('bunko:firebase')||''
 export async function init(cb){
  callbacks=cb
@@ -103,9 +104,12 @@ async function write(b,key,name,text){
  const existing=await locate(key)
  const meta={name,appProperties:{bunko:key}}
  if(!existing)meta.parents=[await folder(b)]
- const form=new FormData()
- form.append('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}))
- form.append('file',new Blob([text],{type:'text/plain;charset=UTF-8'}))
+ const boundary='bunko-'+crypto.randomUUID()
+ const form=new Blob([
+  '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+  JSON.stringify(meta),'\r\n--'+boundary+'\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n',
+  text,'\r\n--'+boundary+'--\r\n'
+ ],{type:'multipart/related; boundary='+boundary})
  return (await drive((existing?'/'+existing.id:'')+'?uploadType=multipart',existing?'PATCH':'POST',form,true)).json()
 }
 export const send=(b,d)=>write(b,b.id+'-'+d.id,d.name+'.txt',d.text)
