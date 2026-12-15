@@ -4,7 +4,8 @@ import {centerPoint,pointRect} from '../../aozora_viewer/reader-points.js'
 const $=id=>document.getElementById(id)
 const pages=$('pages'),toc=$('toc'),desk=$('desk')
 let blocks,paragraphs,chapters,book,whole,savePoint,timer,refreshTimer
-let font=Number(localStorage.getItem('bunko:font'))||18
+const baseSize=innerWidth<=640?16:14.4
+let font=Number(localStorage.getItem('bunko:font'))||baseSize
 let ruby=localStorage.getItem('bunko:ruby')!=='off'
 let lastScroll=0,moved=false
 function current(){
@@ -38,8 +39,16 @@ function progress(){
  const edge=pages.getBoundingClientRect().right
  toc.selectedIndex=Math.max(0,chapters.findLastIndex(c=>c.getBoundingClientRect().right>=edge-80))
  const width=pages.scrollWidth-pages.clientWidth
+ $('seek').value=width?Math.round(Math.abs(pages.scrollLeft)/width*1000):0
  $('progress').textContent=(width?Math.round(Math.abs(pages.scrollLeft)/width*100):100)+'%'
 }
+let idle
+function wake(){
+ $('reader').classList.remove('dim');clearTimeout(idle)
+ if(book&&!pages.hidden)idle=setTimeout(()=>$('reader').classList.add('dim'),4000)
+}
+for(const type of ['pointermove','pointerdown','keydown','focusin'])$('reader').addEventListener(type,wake)
+$('seek').oninput=()=>{pages.scrollLeft=-(pages.scrollWidth-pages.clientWidth)*Number($('seek').value)/1000}
 pages.onscroll=()=>{
  progress()
  if(pages.scrollLeft===lastScroll)return
@@ -65,7 +74,12 @@ toc.onchange=()=>{const h=chapters[toc.selectedIndex];pages.scrollLeft+=h.getBou
 function draw(items,mark){
  const rubyLine=rubyRenderer(book.dict,ruby)
  pages.style.fontSize=font+'px'
+ pages.style.setProperty('--reader-size',font+'px')
+ $('zoomVal').textContent=Math.round(font/baseSize*100)+'%'
  pages.replaceChildren();toc.replaceChildren();blocks=[];paragraphs=[];chapters=[]
+ if(whole){
+  const title=document.createElement('h1');title.textContent=book.name;pages.append(title)
+ }
  for(const d of items){
   toc.add(new Option(d.name,d.id))
   const h=document.createElement('h2');h.textContent=d.name;pages.append(h);chapters.push(h)
@@ -141,8 +155,9 @@ export function read(b,d,save){
  book=b;whole=!d;savePoint=save
  const note=d&&d.kind!=='story'
  desk.classList.remove('open')
- desk.classList.toggle('split',!!d&&innerWidth>900)
- $('reader').hidden=false;pages.hidden=!!note;$('md').hidden=!note
+ desk.classList.toggle('split',!!note&&innerWidth>900)
+ $('reader').dataset.mode=whole?'whole':'single';$('reader').hidden=false;pages.hidden=!!note;$('md').hidden=!note
+ wake();$('zoomVal').hidden=!!note
  toc.hidden=!!note
  for(const el of document.querySelectorAll('#reader footer,#reader [data-act=ruby],#reader [data-act=smaller],#reader [data-act=larger]'))el.hidden=!!note
  if(note){items=[];return markdown(d)}
@@ -150,9 +165,17 @@ export function read(b,d,save){
  draw(items,whole?b.mark:null)
 }
 export function closeRead(){
- clearTimeout(refreshTimer);remember();book=null;whole=false;desk.classList.remove('split');$('reader').hidden=true
+ clearTimeout(idle);clearTimeout(refreshTimer);remember();book=null;whole=false;desk.classList.remove('split');$('reader').hidden=true
 }
 export function adjust(action){
+ if(action==='first'){pages.scrollLeft=0;return}
+ if(whole&&chapters.length>1&&(action==='next'||action==='prev')){
+  const index=toc.selectedIndex+(action==='next'?1:-1)
+  if(index<0)pages.scrollLeft=0
+  else if(index>=chapters.length)pages.scrollLeft=-pages.scrollWidth
+  else{toc.selectedIndex=index;toc.onchange()}
+  return
+ }
  if(action==='next'||action==='prev'){pages.scrollBy({left:pages.clientWidth*.85*(action==='next'?-1:1),behavior:'smooth'});return}
  remember()
  const mark=current(),ratio=pages.scrollLeft/Math.max(1,pages.scrollWidth-pages.clientWidth)

@@ -1,12 +1,14 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ja">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#ffffff">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>文庫本エディタ</title>
+<meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="bunko-editor/manifest.webmanifest">
 <link rel="icon" href="bunko-editor/book.svg">
 <link rel="stylesheet" href="bunko-editor/style.css">
+</head>
 <body>
 <section id="home">
 <header><img src="bunko-editor/book.svg" width="32" alt=""><strong>文庫本エディタ</strong><i></i><button data-act="cloud" data-icon="cloud">同期設定</button></header>
@@ -24,30 +26,27 @@
 <button data-act="import" data-icon="plus">資料を読み込む</button>
 <hr><button data-act="copyBook">一冊コピー</button><button data-act="cloud">同期設定</button>
 </aside>
-<article>
-<header>
-<button data-act="menu" data-icon="menu" title="メニュー"></button>
-<button id="title" data-act="manage"></button>
+<!-- 執筆画面は bunko-formatter.html をベースに拡張 -->
+<article id="workspace">
+<header id="editorHead">
+  <button data-act="menu" data-icon="menu" title="メニュー"></button>
+  <h1><em>文庫本</em>エディタ</h1>
+  <button id="title" title="ダブルクリックで名前を変更"></button>
+  <small id="status"></small>
+  <div class="header-actions">
 <button data-act="undo" data-icon="undo" title="元に戻す"></button>
 <button data-act="redo" data-icon="redo" title="やり直す"></button>
 <button data-act="send" data-icon="send" title="ChatGPTへ"></button>
 <button data-act="more" title="その他">•••</button>
+
+    <button class="btn" id="dictBtn">辞書設定</button>
+    <button class="btn primary" id="convertBtn" data-act="format">変換 ▸</button>
+  </div>
 </header>
-<div id="paper">
-<textarea id="draft" autocomplete="off" spellcheck="false" placeholder="ここから書き始める" aria-label="原文"></textarea>
-<button id="preview" data-act="preview" data-icon="book" class="primary">プレビュー</button>
-</div>
-<footer><small id="count"></small><small id="status"></small><i></i><button data-act="copy">全文コピー</button><button data-act="format">変換</button><button data-act="options" title="変換設定" data-icon="settings"></button></footer>
-</article>
-<section id="reader" hidden>
-<header><button data-act="closeRead" data-icon="left">戻る</button><select id="toc" aria-label="目次"></select><i></i><button data-act="ruby">ルビ</button><button data-act="smaller">小</button><button data-act="larger">大</button></header>
-<div id="pages" tabindex="0"></div>
-<div id="md" hidden></div>
-<footer><button data-act="next">← 次へ</button><i></i><small id="progress"></small><i></i><button data-act="prev">前へ →</button></footer>
-</section>
-</section>
-<dialog id="modal"><header><b id="caption"></b><i></i><button data-act="cancel" title="閉じる">✕</button></header><div id="content"></div></dialog>
-<template id="settings"><div class="stack">  <label class="opt-item"><input type="checkbox" data-opt="halfToFull">半角英数→全角</label>
+
+<div class="options-bar" id="optionBar">
+  <span class="opt-label">変換オプション：</span>
+  <label class="opt-item"><input type="checkbox" data-opt="halfToFull">半角英数→全角</label>
   <label class="opt-item"><input type="checkbox" data-opt="halfSymbol">半角記号→全角</label>
   <label class="opt-item"><input type="checkbox" data-opt="ellipsis">三点リーダー統一（……）</label>
   <label class="opt-item"><input type="checkbox" data-opt="dash">ダッシュ統一（──）</label>
@@ -58,7 +57,46 @@
   <label class="opt-item"><input type="checkbox" data-opt="noIndent">行頭下げなし</label>
   <label class="opt-item"><input type="checkbox" data-opt="compactLines">改行を詰める</label>
   <label class="opt-item"><input type="checkbox" data-opt="blankMarker">行末全角スペース×2で空行挿入</label>
-<label>ルビ辞書（1行に「漢字 読み」）<textarea id="dict" rows="4"></textarea></label>
+</div>
+
+<div class="main" id="mainArea">
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-label" id="sourceLabel">原文</span><small id="rawCount"></small><i></i>
+      <button class="copy-btn" data-act="preview">プレビュー</button>
+      <button class="copy-btn" data-target="input" data-act="copy">コピー</button>
+    </div>
+    <div class="panel-body" id="paper">
+      <textarea id="inputArea" aria-label="原文" autocomplete="off" spellcheck="false" placeholder="ここに原文を入力してください…"></textarea>
+      <button id="preview" data-act="preview" data-icon="book" class="primary">プレビュー</button>
+    </div>
+  </div>
+  <div class="divider" id="divider" tabindex="0" role="separator" aria-orientation="vertical" aria-label="原文と変換後の幅" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50"></div>
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-label">変換後 <span id="pageCount" style="font-size:11px;color:var(--text-dim);letter-spacing:0;text-transform:none;margin-left:8px;"></span></span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="copy-btn tate-toggle" id="tateBtn" title="縦書き／横書き切替">縦書き</button>
+        <button class="copy-btn" data-target="output" data-act="copyOutput">コピー</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="output-area" id="outputArea" tabindex="0" aria-label="変換後"><span class="placeholder-text">変換結果がここに表示されます</span></div>
+    </div>
+  </div>
+</div>
+
+<footer id="mobileBar"><small id="count"></small><small id="mobileStatus"></small><i></i><button data-act="copy">全文コピー</button><button data-act="format">変換</button><button data-act="options" title="変換設定" data-icon="settings"></button></footer>
+</article>
+<section id="reader" hidden>
+<header><button data-act="closeRead" data-icon="left">戻る</button><select id="toc" aria-label="目次"></select><i></i><button data-act="ruby">ルビ</button><button data-act="smaller" title="文字を小さく">−</button><small id="zoomVal">100%</small><button data-act="larger" title="文字を大きく">＋</button></header>
+<div id="pages" tabindex="0"></div>
+<div id="md" hidden></div>
+<footer><small id="progress"></small><button data-act="next" title="次へ">«</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="読む位置"><button data-act="prev" title="前へ">»</button><button data-act="first" title="最初に戻る">↦</button></footer>
+</section>
+</section>
+<dialog id="modal"><header><b id="caption"></b><i></i><button data-act="cancel" title="閉じる">✕</button></header><div id="content"></div></dialog>
+<template id="settings"><div class="stack"><label>ルビ辞書（1行に「漢字 読み」）<textarea id="dict" rows="4"></textarea></label>
 <button data-act="saveSettings" class="primary">設定を保存</button></div></template>
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">

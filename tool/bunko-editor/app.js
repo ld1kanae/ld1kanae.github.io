@@ -1,6 +1,6 @@
 import * as drive from './drive.js'
 import {compare,valid} from './versions.js'
-import {defaults,convert} from './formatter.js'
+import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
 import {read,closeRead,adjust,refresh,remoteMark} from './reader.js'
 import {delta,apply} from './history.js'
@@ -8,7 +8,7 @@ import * as cloud from './cloud.js'
 
 const $=id=>document.getElementById(id)
 const uid=()=>crypto.randomUUID()
-const draft=$('draft'),desk=$('desk'),modal=$('modal'),content=$('content')
+const draft=$('inputArea'),desk=$('desk'),modal=$('modal'),content=$('content')
 const kinds={story:'本文',ref:'資料',memo:'メモ',plot:'プロット'}
 const icons={
  menu:'M3 6h18M3 12h18M3 18h18',left:'m15 5-7 7 7 7',plus:'M12 4v16M4 12h16',
@@ -52,7 +52,7 @@ function ask(title,value,fn){
  const input=content.querySelector('input');input.value=value;input.focus();input.select()
  content.querySelector('form').onsubmit=e=>{e.preventDefault();if(input.value.trim()){modal.close();fn(input.value.trim())}}
 }
-function status(b,s){if(book===b)$('status').textContent=s}
+function status(b,s){if(book===b)$('mobileStatus').textContent=$('status').textContent=s}
 let pending=0
 const failures=new Set()
 function savedLabel(b){
@@ -94,7 +94,7 @@ function stash(){
  if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop])
 }
 function enter(b){
- desk.classList.remove("fold","open")
+ desk.classList.remove('open')
  $('home').hidden=true;desk.hidden=false;book=b
  select(b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
  status(b,savedLabel(b))
@@ -108,9 +108,121 @@ function select(d){
  draft.value=d.text
  const [a,b,y]=positions.get(d.id)||[0,0,0]
  draft.setSelectionRange(a,b);draft.scrollTop=y
- lists();stats()
+ lists();stats();out.scrollTop=out.scrollLeft=0
 }
+// Adapted from bunko-formatter.html: preview only, until 変換 is pressed.
+const inp=draft,out=$('outputArea'),optionBar=$('optionBar')
+let plain='',previewTimer
+function triggerConvert(){
+ clearTimeout(previewTimer)
+ if(!doc||doc.kind!=='story'||innerWidth<=900||!inp.value.trim()){
+  out.innerHTML='<span class="placeholder-text">変換結果がここに表示されます</span>'
+  plain='';$('pageCount').textContent='';return
+ }
+ plain=convert(inp.value,book.opts)
+ const x=out.scrollLeft,y=out.scrollTop
+ out.replaceChildren()
+ rubyRenderer(book.dict,true)(out,plain)
+ out.scrollLeft=x;out.scrollTop=y
+ const chars=size(plain)
+ $('pageCount').textContent=chars.toLocaleString()+'字／原稿用紙 '+Math.ceil(chars/400)+'枚'
+}
+function updateBar(){
+ for(const cb of optionBar.querySelectorAll('[data-opt]'))cb.checked=!!book.opts[cb.dataset.opt]
+ triggerConvert()
+}
+optionBar.onchange=e=>{
+ const key=e.target.dataset.opt
+ if(!key)return
+ book.opts[key]=e.target.checked
+ if(e.target.checked&&(key==='dropPeriod'||key==='addPeriod'))book.opts[key==='dropPeriod'?'addPeriod':'dropPeriod']=false
+ save();updateBar()
+}
+window.addEventListener('resize',()=>{if(doc){clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,180)}})
+$('dictBtn').onclick=()=>{
+ dialog('ユーザー辞書','<form class="dict-input-row"><input id="dk" required placeholder="漢字（例：諂う）"><input id="dr" required placeholder="読み（例：へつら）"><button class="btn primary">追加</button></form><ul class="dict-list" id="dl"></ul>')
+ function renderList(){
+  const l=$('dl');l.replaceChildren()
+  for(const [key,reading] of Object.entries(book.dict)){
+   const li=el('li'),entry=el('span')
+   entry.append(el('span',key,'kanji'),el('span','（'+reading+'）','reading'))
+   const remove=btn('✕',()=>{delete book.dict[key];save();renderList();triggerConvert()},'del-btn')
+   remove.title=key+'を削除';li.append(entry,remove);l.append(li)
+  }
+  if(!l.childElementCount)l.append(el('li','登録なし'))
+ }
+ renderList()
+ content.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  const k=$('dk').value.trim(),v=$('dr').value.trim()
+  if(!k||!v)return
+  book.dict={...book.dict,[k]:v};save();e.target.reset();renderList();triggerConvert();$('dk').focus()
+ }
+ $('dk').focus()
+}
+let isTate = false;
+document.getElementById('tateBtn').addEventListener('click', () => {
+  isTate = !isTate;
+  out.classList.toggle('tategaki', isTate);
+  document.getElementById('tateBtn').textContent = isTate ? '横書き' : '縦書き';
+  // Swap scroll axis on parent
+  const body = out.parentElement;
+  if (isTate) { body.style.overflowX = 'auto'; body.style.overflowY = 'hidden'; }
+  else { body.style.overflowX = ''; body.style.overflowY = ''; }
+});
+
+// Wheel → horizontal scroll in vertical mode
+out.parentElement.addEventListener('wheel', function(e) {
+  if (!isTate || e.ctrlKey || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  out.scrollLeft -= e.deltaY * 1.5;
+}, { passive: false });
+
+const dv=$('divider'),ma=$('mainArea')
+function divide(percent){
+ const width=Math.max(20,Math.min(80,percent))
+ ma.firstElementChild.style.flex='0 0 '+width+'%'
+ dv.setAttribute('aria-valuenow',Math.round(width))
+}
+dv.onpointerdown=e=>{dv.setPointerCapture(e.pointerId);e.preventDefault()}
+dv.onpointermove=e=>{
+ if(!dv.hasPointerCapture(e.pointerId))return
+ const r=ma.getBoundingClientRect();divide((e.clientX-r.left)*100/r.width)
+}
+dv.onkeydown=e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault();divide(Number(dv.getAttribute('aria-valuenow'))+(e.key==='ArrowLeft'?-5:5))
+ }
+}
+function rename(d){
+ ask(d.kind==='story'?'話のタイトルを変更':'名前を変更',d.name,name=>{
+  if(!book?.docs.includes(d)||name===d.name)return
+  d.name=name;save();lists();refresh(d)
+ })
+}
+// Wait for a second click before the single click rebuilds the list or opens a menu.
+let titleTimer,pendingTitle
+function titleEvents(button,d,single){
+ button.title='ダブルクリックで名前を変更'
+ button.onclick=e=>{
+  clearTimeout(titleTimer)
+  if(!e.detail){pendingTitle=null;single();return}
+  if(pendingTitle===button||e.detail===2){pendingTitle=null;rename(d);return}
+  pendingTitle=button
+  titleTimer=setTimeout(()=>{
+   pendingTitle=null
+   if(!modal.open&&book?.docs.includes(d)&&button.isConnected)single()
+  },400)
+ }
+ button.ondblclick=e=>{
+  clearTimeout(titleTimer);pendingTitle=null;e.preventDefault()
+  if(!modal.open)rename(d)
+ }
+}
+
 function lists(){
+ clearTimeout(titleTimer);pendingTitle=null
+ titleEvents($('title'),doc,()=>manage(doc))
  $('bookName').textContent=book.name;$('title').textContent=doc.name
  $('lists').replaceChildren()
  for(const [k,label] of Object.entries(kinds)){
@@ -122,11 +234,16 @@ function lists(){
   for(const d of docs){
    const row=el('div','','row')
    const more=btn('⋯',()=>manage(d));more.title=d.name+' の操作'
-   row.append(btn(d.name,()=>select(d),'item'+(d===doc?' on':'')),more);group.append(row)
+   const item=btn(d.name,()=>select(d),'item'+(d===doc?' on':''))
+   if(k==='story')titleEvents(item,d,()=>select(d))
+   row.append(item,more);group.append(row)
   }
   $('lists').append(group)
  }
- document.querySelector('[data-act=format]').hidden=doc.kind!=='story'
+ $('workspace').classList.toggle('material',doc.kind!=='story')
+ $('sourceLabel').textContent=doc.kind==='story'?'原文':kinds[doc.kind]
+ $('mobileBar').querySelector('[data-act=format]').hidden=doc.kind!=='story'
+ updateBar()
 }
 function importText(){
  dialog('ChatGPT から取り込む','<form class="stack"><select aria-label="保存先"><option value="ref">資料</option><option value="memo">メモ</option><option value="plot">プロット</option></select><input required placeholder="名前"><textarea required rows="9" placeholder="文章や Mermaid の図を貼り付け"></textarea><button class="primary">追加</button></form>')
@@ -144,7 +261,7 @@ function manage(d){
   const a=book.docs.indexOf(d),b=book.docs.indexOf(list[x])
   ;[book.docs[a],book.docs[b]]=[book.docs[b],d];save();lists()
  }
- const actions=[['名前を変更',()=>ask('名前を変更',d.name,n=>{d.name=n;save();lists()})],
+ const actions=[['名前を変更',()=>rename(d)],
  ['テキストを書き出す',()=>download(d.name+(d.kind==='story'?'.txt':'.md'),d.text,'text/plain')]]
  if(d.kind!=='story')actions.push(['資料を表示',()=>read(book,d,mark)])
  if(i)actions.push(['上へ移動',()=>move(i-1)])
@@ -155,7 +272,7 @@ function manage(d){
  choices(d.name,actions)
 }
 function stats(){
- $('count').textContent=size(doc.text).toLocaleString()+' 字'
+ $('rawCount').textContent=$('count').textContent=size(doc.text).toLocaleString()+' 字'
  for(const key of ['undo','redo'])document.querySelector('[data-act='+key+']').disabled=!history[key].length
 }
 const snap=()=>[doc.text,draft.selectionStart,draft.selectionEnd,draft.scrollTop]
@@ -166,6 +283,7 @@ function record(state){
 }
 function changed(){
  doc.text=draft.value;save(book,{id:doc.id,text:doc.text,history});stats();refresh(doc)
+ clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,300)
 }
 function travel(key){
  if(composing||!history[key].length)return
@@ -193,6 +311,7 @@ async function copy(text){
 }
 function options(){
  dialog('変換設定');content.append($('settings').content.cloneNode(true))
+ for(const item of optionBar.querySelectorAll('label'))content.firstChild.insertBefore(item.cloneNode(true),$('dict').parentElement)
  for(const cb of content.querySelectorAll('input')){
   const key=cb.dataset.opt;cb.checked=book.opts[key]
   cb.onchange=()=>{if(cb.checked&&['dropPeriod','addPeriod'].includes(key))content.querySelector('[data-opt='+(key==='dropPeriod'?'addPeriod':'dropPeriod')+']').checked=false}
@@ -202,7 +321,7 @@ function options(){
 function saveSettings(){
  for(const cb of content.querySelectorAll('input'))book.opts[cb.dataset.opt]=cb.checked
  book.dict=Object.fromEntries($('dict').value.trim().split('\n').map(x=>x.trim().split(/\s+/)).filter(a=>a.length===2))
- save();modal.close()
+ save();updateBar();modal.close()
 }
 
 function fresh(raw){
@@ -362,14 +481,14 @@ function sendDialog(){
 const actions={
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
  home:shelf,cancel:()=>modal.close(),cloud:configDialog,
- menu:()=>desk.classList.toggle(innerWidth<=900?'open':'fold'),
+ menu:()=>desk.classList.toggle('open'),
  renameBook:()=>ask('書名を変更',book.name,name=>{book.name=name;save();lists()}),
  manage:()=>manage(doc),undo:()=>travel('undo'),redo:()=>travel('redo'),
- copy:()=>copy(doc.text),copyBook:()=>copy(story(book).map(d=>d.name+'\n'+d.text).join('\n\n')),
+ copy:()=>copy(doc.text),copyOutput:()=>{triggerConvert();if(plain)copy(plain)},copyBook:()=>copy(story(book).map(d=>d.name+'\n'+d.text).join('\n\n')),
  format:()=>{
   const state=snap(),text=convert(doc.text,book.opts)
   if(text===doc.text)return toast('変換する箇所はありません')
-  draft.value=text;draft.scrollTop=state[3];record(state);toast('一話分を変換しました')
+  draft.value=text;draft.scrollTop=state[3];record(state);triggerConvert();toast('一話分を変換しました')
  },
  options,saveSettings,send:sendDialog,
  projectSave:()=>{
@@ -378,7 +497,7 @@ const actions={
   book.prompt=$('request').value;save();modal.close()
  },
  more:()=>choices('メニュー',[['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
- whole:()=>read(book,null,mark),preview:()=>read(book,doc,mark),closeRead,
+ whole:()=>read(book,null,mark),preview:()=>read(book,doc.kind==='story'?{...doc,text:convert(doc.text,book.opts)}:doc,mark),closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(book))
 }
@@ -459,7 +578,7 @@ function receive(remote){
  books[books.indexOf(b)]=remote
  if(book===b){
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
-  const reading=!$('reader').hidden&&!desk.classList.contains('split')
+  const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
   if(modal.open&&!['端末間の同期','同期設定'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
   book=remote;select(d);if(reading)read(book,null,mark)
