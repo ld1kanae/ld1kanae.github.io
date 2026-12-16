@@ -161,6 +161,32 @@ export async function importBooks(){
  }
  return count
 }
+// Whole-book snapshots in the appDataFolder. ChatGPT inbox files are separate.
+export async function snapshots(){
+ const generation=session,files=await list(),byBook=new Map()
+ for(const file of files){
+  if(!file.appProperties?.book)continue
+  const data=await (await drive('/'+file.id+'?alt=media')).json()
+  if(data.id!==file.appProperties.book||!Number.isFinite(data.at))throw Error('Driveの保存データが不正です')
+  const item={file,data}
+  const group=byBook.get(data.id)||[]
+  group.push(item);byBook.set(data.id,group)
+ }
+ if(generation!==session||!driveReady())throw Error('Drive接続が切れました')
+ return byBook
+}
+export async function writeSnapshot(book,expected,stillCurrent){
+ const generation=session
+ // Re-check the file version after confirmation; never blindly overwrite a changed snapshot.
+ const files=(await list()).filter(f=>f.appProperties?.book===book.id)
+ if(expected){
+  if(files.length!==1||files[0].id!==expected.file.id||String(files[0].version)!==String(expected.file.version))
+   throw Error('Drive側が更新されたため上書きを中止しました。再比較してください')
+ }else if(files.length)throw Error('Drive側にデータが作成されたため保存を中止しました。再比較してください')
+ if(generation!==session||!driveReady()||!stillCurrent())throw Error('端末のデータまたは接続が変わったため保存を中止しました')
+ const meta=expected?{name:expected.file.name,appProperties:{book:book.id}}:{name:'bunko-v1-'+book.id+'.json',parents:['appDataFolder'],appProperties:{book:book.id},mimeType:'application/json'}
+ return multipart(expected?.file,meta,JSON.stringify(book),'application/json')
+}
 export const driveReady=()=>token&&Date.now()<expires
 async function drive(path,method='GET',body,upload=false,about=false){
  if(!driveReady())throw Error('Driveに再接続してください')
