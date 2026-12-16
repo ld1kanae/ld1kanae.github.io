@@ -1,4 +1,4 @@
-import * as drive from './drive.js'
+import * as drive from './drive.js?v=7'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -388,7 +388,7 @@ function driveStatus(value,error){
  if(line)line.textContent=value||'端末に保存'
 }
 function configDialog(){
- dialog('同期設定','<div class="stack"></div>')
+ dialog('同期設定 · v7','<div class="stack"></div>')
  const panel=content.firstChild
  const state=el('small',driveState||(drive.clientID()?'Driveに再接続してください':'端末に保存中'))
  state.id='driveStatus';state.setAttribute('role','status')
@@ -416,12 +416,32 @@ function configDialog(){
     prepare.replaceWith(login)
    }catch(e){state.textContent=e.message;prepare.disabled=false}
   },'primary')
-  panel.append(el('small','PCとスマホで同じクライアントIDとGoogleアカウントを使います。ログイン後に接続を確認すると、本棚全体を同期します。'),input,prepare)
-  const alt=btn('このタブでログイン（ポップアップ不要）',()=>{
-   if(pending||failures.size){state.textContent='端末への保存を完了してから再試行してください';return}
-   try{drive.redirectLogin(input.value.trim())}catch(e){state.textContent=e.message}
-  })
-  panel.append(alt,el('small','このタブでログインする場合は、Googleの承認済みリダイレクトURIに次のURLを追加してください。'),el('code',location.origin+location.pathname))
+  const form=el('form','','stack')
+  form.method='get';form.action='https://accounts.google.com/o/oauth2/v2/auth';form.target='_self'
+  input.autocomplete='off';input.autocapitalize='none';input.spellcheck=false
+  const submit=el('button','Googleでログインして接続','primary')
+  submit.type='submit'
+  const feedback=el('strong','')
+  feedback.setAttribute('role','alert')
+  form.onsubmit=e=>{
+   try{
+    if(pending||failures.size)throw Error('端末に保存中、または保存に失敗しています。保存状態を確認してください。')
+    drive.redirectLogin(input.value.trim(),form)
+    submit.textContent='Googleの認証ページに移動中…'
+    feedback.textContent='このタブでGoogleを開きます。'
+    setTimeout(()=>{
+     submit.textContent='Googleでログインして接続'
+     feedback.textContent='移動しない場合は下の「別ウィンドウで認証」をお試しください。'
+    },5000)
+   }catch(err){
+    e.preventDefault();feedback.textContent=err.message
+    feedback.scrollIntoView({block:'nearest'})
+   }
+  }
+  form.append(input,submit,feedback)
+  const other=el('details')
+  other.append(el('summary','別ウィンドウで認証'),prepare)
+  panel.append(el('small','同じタブで接続します。Googleの承認済みリダイレクトURIに以下を登録してください。'),el('code',location.origin+location.pathname),form,other)
  }
  const help=el('a','Driveの初期設定・使い方')
  help.href='bunko-editor/setup.html';help.target='_blank';help.rel='noopener'
@@ -637,7 +657,7 @@ function receive(remote){
  if(book===b){
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
-  if(modal.open&&!['端末間の同期','同期設定'].includes($('caption').textContent))modal.close()
+  if(modal.open&&!['端末間の同期','同期設定 · v7'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
   book=remote;select(d);if(reading)read(book,null,mark)
  }

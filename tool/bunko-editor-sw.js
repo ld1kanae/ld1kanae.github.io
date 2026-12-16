@@ -1,5 +1,5 @@
-const version='bunko-editor-v6'
-const files=['bunko-editor.html','../aozora_viewer/reader-points.js',...['app.js','formatter.js','reader.js','cloud.js','drive.js','versions.js','storage.js','history.js','style.css','book.svg','manifest.webmanifest','setup.html'].map(p=>'bunko-editor/'+p)]
+const version='bunko-editor-v7'
+const files=['bunko-editor.html','../aozora_viewer/reader-points.js',...['app.js?v=7','formatter.js','reader.js','cloud.js','drive.js?v=7','versions.js','storage.js','history.js','style.css','book.svg','manifest.webmanifest','setup.html'].map(p=>'bunko-editor/'+p)]
 const urls=files.map(s=>new URL(s,self.location).href)
 self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(urls.map(url=>new Request(url,{cache:'reload'})))))
 self.onactivate=e=>e.waitUntil((async()=>{

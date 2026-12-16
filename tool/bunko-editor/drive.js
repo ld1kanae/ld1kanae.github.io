@@ -25,13 +25,18 @@ function checkID(id){
 }
 let attempt=0
 const authKey='bunko:oauth-request'
-export function redirectLogin(id){
+export function redirectLogin(id,form){
  checkID(id)
  const state=crypto.randomUUID()
  sessionStorage.setItem(authKey,JSON.stringify({id,state,at:Date.now()}))
  ++attempt
  const query=new URLSearchParams({client_id:id,scope,state,response_type:'token',prompt:'select_account',redirect_uri:location.origin+location.pathname})
- location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+query)
+ if(!form)return location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+query)
+ for(const field of form.querySelectorAll('input[type=hidden]'))field.remove()
+ for(const [name,value] of query){
+  const field=document.createElement('input')
+  field.type='hidden';field.name=name;field.value=value;form.append(field)
+ }
 }
 export function redirectResult(){
  const params=new URLSearchParams(location.hash.slice(1))
