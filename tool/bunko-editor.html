@@ -53,7 +53,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=17">
+<link rel="stylesheet" href="bunko-editor/style.css?v=18">
 </head>
 <body>
 <section id="home">
@@ -142,7 +142,7 @@
       <span class="panel-label" id="sourceLabel">原文</span><small id="rawCount"></small><i></i>
       <div class="zoom writingZoom" role="group" aria-label="執筆文字サイズ"><button aria-label="文字を小さく">−</button><span aria-live="polite">100%</span><button aria-label="文字を大きく">＋</button></div>
       <button class="copy-btn" data-act="preview">プレビュー</button>
-      <button class="copy-btn" data-target="input" data-act="copy">コピー</button>
+      <button class="copy-btn copy-icon" data-target="input" data-act="copy" title="原文をコピー" aria-label="原文をコピー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
     </div>
     <div class="panel-body" id="paper">
       <textarea id="inputArea" aria-label="原文" autocomplete="off" spellcheck="false" placeholder="ここに原文を入力してください…"></textarea>
@@ -157,7 +157,7 @@
       <span class="panel-label">変換後 <span id="pageCount" style="font-size:11px;color:var(--text-dim);letter-spacing:0;text-transform:none;margin-left:8px;"></span></span>
       <div style="display:flex;gap:6px;align-items:center;">
         <button class="copy-btn tate-toggle" id="tateBtn" title="縦書き／横書き切替">縦書き</button>
-        <button class="copy-btn" data-target="output" data-act="copyOutput">コピー</button>
+        <button class="copy-btn copy-icon" data-target="output" data-act="copyOutput" title="変換後の本文をコピー" aria-label="変換後の本文をコピー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
       </div>
     </div>
     <div class="panel-body">
@@ -166,7 +166,7 @@
   </div>
 </div>
 
-<footer id="mobileBar"><small id="count"></small><small id="mobileStatus"></small><i></i><button data-act="copy">全文コピー</button><button data-act="format">変換</button><button data-act="options" title="変換設定" data-icon="settings"></button></footer>
+<footer id="mobileBar"><small id="count"></small><small id="mobileStatus"></small><i></i><button class="copy-icon" data-act="copy" title="全文コピー" aria-label="全文コピー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><button data-act="format">変換</button><button data-act="options" title="変換設定" data-icon="settings"></button></footer>
 </article>
 <section id="reader" hidden>
 <header><button data-act="closeRead" data-icon="left">戻る</button><select id="toc" aria-label="目次"></select><i></i><button data-act="ruby">ルビ</button><div id="readingZoom" class="zoom" role="group" aria-label="読書文字サイズ"><button data-act="smaller" aria-label="文字を小さく">−</button><span id="zoomVal" aria-live="polite">100%</span><button data-act="larger" aria-label="文字を大きく">＋</button></div></header>
