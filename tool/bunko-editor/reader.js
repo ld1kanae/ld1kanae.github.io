@@ -104,20 +104,63 @@ function draw(items,mark){
  pages.scrollLeft=0;restore(mark);lastScroll=pages.scrollLeft;moved=false;progress()
  document.querySelector('[data-act=ruby]').setAttribute('aria-pressed',ruby)
 }
+// Render Markdown as inert DOM nodes, never as executable HTML.
+function inlineMarkdown(parent,text){
+ const pattern=/(\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|\x60[^\x60\n]+\x60)/g
+ let last=0
+ for(const m of text.matchAll(pattern)){
+  if(m.index>last)parent.append(document.createTextNode(text.slice(last,m.index)))
+  const token=m[0],strong=token.startsWith('**')||token.startsWith('__')
+  const node=document.createElement(strong?'strong':token.charCodeAt(0)===96?'code':'em')
+  node.textContent=token.slice(strong?2:1,strong?-2:-1)
+  parent.append(node);last=m.index+token.length
+ }
+ if(last<text.length)parent.append(document.createTextNode(text.slice(last)))
+}
 function markdown(d){
  const md=$('md')
  md.replaceChildren()
- // Keep imported material inert. Render simple flowcharts without third-party scripts.
- const parts=d.text.split(/^```mermaid\s*$|^```\s*$/gm)
- if(d.kind==='plot'&&/^(flowchart|graph)\s/.test(d.text))parts.unshift('')
- parts.forEach((part,i)=>{
-  if(i%2&&flowchart(md,part))return
-  for(const line of part.split('\n')){
-   const match=line.match(/^(#{1,5}) (.*)/)
-   const el=document.createElement(match?'h'+match[1].length:'div')
-   el.textContent=match?match[2]:line||'　';md.append(el)
+ const source=d.text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')
+ const lines=source.split('\n')
+ let list=null,listType=''
+ function resetList(){list=null;listType=''}
+ function block(tag,text){const el=document.createElement(tag);inlineMarkdown(el,text);md.append(el);return el}
+ function code(source,mermaid){
+  resetList()
+  if(mermaid&&flowchart(md,source))return
+  if(mermaid)block('p','図を描画できませんでした（未対応のMermaid記法）')
+  const pre=document.createElement('pre'),el=document.createElement('code')
+  el.textContent=source;pre.append(el);md.append(pre)
+ }
+ if(d.kind==='plot'&&/^\s*(flowchart|graph)\s/i.test(source)){
+  code(source,true);md.scrollTop=0;return
+ }
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i]
+  const fence=line.match(/^\s*(\x60{3,}|~{3,})\s*([\w-]*)\s*$/)
+  if(fence){
+   const content=[]
+   const marker=fence[1][0],len=fence[1].length
+   while(++i<lines.length){
+    const trimmed=lines[i].trim()
+    if(trimmed.length>=len&&[...trimmed].every(c=>c===marker))break
+    content.push(lines[i])
+   }
+   code(content.join('\n'),fence[2].toLowerCase()==='mermaid');continue
   }
- })
+  if(!line.trim()){resetList();continue}
+  const heading=line.match(/^\s*(#{1,6})\s+(.+)$/)
+  if(heading){resetList();block('h'+heading[1].length,heading[2]);continue}
+  const item=line.match(/^\s*(?:([-+*])|(\d+)[.)])\s+(.+)$/)
+  if(item){
+   const type=item[2]?'ol':'ul'
+   if(listType!==type){list=document.createElement(type);md.append(list);listType=type}
+   const li=document.createElement('li');inlineMarkdown(li,item[3]);list.append(li);continue
+  }
+  resetList()
+  if(/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)){md.append(document.createElement('hr'));continue}
+  block('p',line)
+ }
  md.scrollTop=0
 }
 function flowchart(md,source){
@@ -178,7 +221,7 @@ export function read(b,d,save){
  book=b;whole=!d;savePoint=save
  const note=d&&d.kind!=='story'
  desk.classList.remove('open')
- desk.classList.toggle('split',!!note&&innerWidth>900)
+ desk.classList.toggle('split',!!note&&d.kind!=='plot'&&innerWidth>900)
  $('reader').dataset.mode=whole?'whole':'single';$('reader').hidden=false;pages.hidden=!!note;$('md').hidden=!note
  wake();$('readingZoom').hidden=!!note
  toc.hidden=!!note
