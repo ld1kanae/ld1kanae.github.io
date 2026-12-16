@@ -31,7 +31,7 @@ export function disableAuto(){localStorage.setItem(autoKey,'off')}
 export function authURL(id,automatic=false){
  checkID(id)
  const state=crypto.randomUUID()
- sessionStorage.setItem(authKey,JSON.stringify({id,state,at:Date.now(),automatic}))
+ sessionStorage.setItem(authKey,JSON.stringify({id,state,at:Date.now(),automatic,returnSearch:location.search}))
  ++attempt
  const same=id===clientID()&&owner()
  const query=new URLSearchParams({client_id:id,scope,state,response_type:'token',prompt:automatic?'none':same&&hint()?'':'select_account',redirect_uri:location.origin+location.pathname})
@@ -55,11 +55,14 @@ export function restoreOnOpen(){
 export function redirectResult(){
  const params=new URLSearchParams(location.hash.slice(1))
  if(!params.has('access_token')&&!params.has('error'))return null
- history.replaceState(null,'',location.pathname+location.search)
  const saved=JSON.parse(sessionStorage.getItem(authKey)||'null')
  sessionStorage.removeItem(authKey)
+ const validState=!!(saved&&saved.state&&params.get('state')===saved.state&&Date.now()-saved.at<=600000)
+ // Keep the editor's route across OAuth's fixed redirect URI, never the token.
+ const search=validState&&typeof saved.returnSearch==='string'&&/^\?[^#]*$/.test(saved.returnSearch)?saved.returnSearch:location.search
+ history.replaceState(null,'',location.pathname+search)
  const resume=async()=>{
-  if(!saved||!saved.state||params.get('state')!==saved.state||Date.now()-saved.at>600000)throw Error('認証を確認できません。もう一度接続してください')
+  if(!validState)throw Error('認証を確認できません。もう一度接続してください')
   if(saved.automatic&&!autoEnabled())return
   return accept(saved.id,Object.fromEntries(params),++attempt,!!saved.automatic)
  }
