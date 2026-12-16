@@ -55,7 +55,49 @@ function ask(title,value,fn){
 function status(b,s){if(book===b)$('mobileStatus').textContent=$('status').textContent=s}
 let pending=0
 const failures=new Set()
+let working='',saving=false
+const deferred=new Map()
+const dirty=()=>!!doc&&working!==doc.text
+const viewDoc=d=>d===doc?{...d,text:working}:d
+const viewBook=()=>({...book,docs:book.docs.map(viewDoc)})
+function drain(){
+ if(dirty()||composing||saving)return
+ const updates=[...deferred.values()]
+ deferred.clear()
+ for(const update of updates)receive(update)
+}
+async function manualSave(){
+ if(!doc||composing||saving)return
+ const b=book,d=doc
+ saving=true
+ status(b,'保存中…')
+ const prior=d.text
+ d.text=working
+ await save(b,{id:d.id,text:d.text,history})
+ saving=false
+ if(failures.has(b.id))d.text=prior
+ status(b,savedLabel(b))
+ if(!failures.has(b.id))toast('端末に保存しました')
+ drain()
+ return !failures.has(b.id)&&!dirty()&&b===book
+}
+function leave(next){
+ if(saving){toast('保存中です');return false}
+ if(!dirty())return true
+ choices('未保存の変更があります',[
+  ['保存して移動',async()=>{if(await manualSave())next()}],
+  ['変更を破棄して移動',()=>{
+   working=doc.text;draft.value=working;histories.delete(doc.id)
+   history={undo:[],redo:[]};stats();status(book,savedLabel(book))
+   next();drain()
+  }],
+  ['編集に戻る',()=>setMenu(false)]
+ ])
+ return false
+}
+
 function savedLabel(b){
+ if(b===book&&dirty())return '未保存'
  if(failures.has(b.id))return '保存失敗'
  if(drive.driveReady())return driveState==='同期失敗'?'同期失敗':drive.saved(b)?'Drive保存済み':'同期待ち'
  if(!cloud.connected())return drive.clientID()?'端末保存・未接続':'端末に保存'
@@ -70,14 +112,15 @@ async function store(b,edit,removed){
 function save(b=book,edit,removed){
  b.at=Date.now();b.rev=uid()
  b.clock??={};b.clock[device]=(b.clock[device]||0)+1
- store(b,edit,removed);cloud.schedule(b);drive.schedule()
+ const done=store(b,edit,removed);cloud.schedule(b);drive.schedule();return done
 }
 function mark(b,point){
  if(JSON.stringify(point)===JSON.stringify(b.mark))return
  b.mark=point;b.markAt=Math.max(Date.now(),(b.markAt||0)+1);store(b);cloud.schedule(b,250);drive.schedule(800)
 }
-addEventListener('beforeunload',e=>{if(pending||failures.size){e.preventDefault();e.returnValue=true}})
+addEventListener('beforeunload',e=>{if(dirty()||pending||failures.size){e.preventDefault();e.returnValue=true}})
 function shelf(){
+ if(book&&!leave(shelf))return
  setMenu(false)
  if(!$('reader').hidden)closeRead()
  stash();desk.hidden=true;$('home').hidden=false;book=doc=null
@@ -101,12 +144,14 @@ function enter(b){
  status(b,savedLabel(b))
 }
 function select(d){
+ if(doc&&doc===d&&dirty()){setMenu(false);return}
+ if(doc&&!leave(()=>select(d)))return
  stash();doc=d;setMenu(false)
  if(!$('reader').hidden)closeRead()
  before=null
  localStorage.setItem('last:'+book.id,d.id)
  history=histories.get(d.id)||{undo:[],redo:[]};histories.set(d.id,history)
- draft.value=d.text
+ draft.value=working=d.text
  const [a,b,y]=positions.get(d.id)||[0,0,0]
  draft.setSelectionRange(a,b);draft.scrollTop=y
  lists();stats();out.scrollTop=out.scrollLeft=0
@@ -304,27 +349,29 @@ function manage(d){
   ;[book.docs[a],book.docs[b]]=[book.docs[b],d];save();lists()
  }
  const actions=[['名前を変更',()=>rename(d)],
- ['テキストを書き出す',()=>download(d.name+(d.kind==='story'?'.txt':'.md'),d.text,'text/plain')]]
+ ['テキストを書き出す',()=>download(d.name+(d.kind==='story'?'.txt':'.md'),viewDoc(d).text,'text/plain')]]
  if(d.kind!=='story')actions.push(['資料を表示',()=>{setMenu(false);read(book,d,mark)}])
  if(i)actions.push(['上へ移動',()=>move(i-1)])
  if(i<list.length-1)actions.push(['下へ移動',()=>move(i+1)])
  if(list.length>1||d.kind!=='story')actions.push(['削除',()=>{
+  if(d===doc&&dirty()){toast('削除の前に未保存の変更を保存してください');return}
   if(confirm('「'+d.name+'」を削除しますか？')){book.docs.splice(book.docs.indexOf(d),1);histories.delete(d.id);save(book,null,[d.id]);if(doc===d)select(story(book)[0]);else lists()}
  }])
  choices(d.name,actions)
 }
 function stats(){
- $('rawCount').textContent=$('count').textContent=size(doc.text).toLocaleString()+' 字'
+ $('rawCount').textContent=$('count').textContent=size(working).toLocaleString()+' 字'
  for(const key of ['undo','redo'])document.querySelector('[data-act='+key+']').disabled=!history[key].length
 }
-const snap=()=>[doc.text,draft.selectionStart,draft.selectionEnd,draft.scrollTop]
+const snap=()=>[working,draft.selectionStart,draft.selectionEnd,draft.scrollTop]
 function record(state){
  if(state[0]===draft.value)return
  history.undo.push(delta([draft.value],state));if(history.undo.length>60)history.undo.shift()
  history.redo=[];changed()
 }
 function changed(){
- doc.text=draft.value;save(book,{id:doc.id,text:doc.text,history});stats();refresh(doc)
+ working=draft.value;stats();refresh(doc);status(book,savedLabel(book))
+ if(!dirty())queueMicrotask(drain)
  clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,300)
 }
 function travel(key){
@@ -335,7 +382,7 @@ function travel(key){
  draft.value=text;draft.setSelectionRange(a,b);draft.scrollTop=y;changed()
 }
 draft.oncompositionstart=()=>{before=snap();composing=true}
-draft.oncompositionend=()=>{composing=false;record(before);before=null}
+draft.oncompositionend=()=>{composing=false;record(before);before=null;queueMicrotask(drain)}
 draft.onbeforeinput=e=>{
  if(composing)return
  if(/^history/.test(e.inputType)){e.preventDefault();travel(e.inputType==='historyUndo'?'undo':'redo')}
@@ -434,6 +481,7 @@ function configDialog(){
   if(input.value)updateLink()
   submit.onclick=e=>{
    updateLink()
+   if(dirty()){e.preventDefault();feedback.textContent='先に編集中の内容を保存してください。';return}
    if(pending||failures.size){e.preventDefault();feedback.textContent='端末に保存中、または保存に失敗しています。保存状態を確認してください。';return}
    if(!submit.hasAttribute('href')){e.preventDefault();input.focus();return}
    feedback.textContent='Googleの認証ページに移動中…'
@@ -529,7 +577,7 @@ function handoff(text){
  },'primary'))
 }
 function sendDialog(){
- const b=book,d=doc
+ const b=book,d=viewDoc(doc)
  const actions=[['本文と依頼文をコピーして開く',()=>handoff(b.prompt+'\n\n'+d.name+'\n'+d.text)],['ChatGPTの回答を貼り付けて保存',importText],['プロジェクトURL・依頼文を設定',configureProject]]
  if(!drive.driveReady())actions.push(['Driveに接続',configDialog])
  else{
@@ -555,14 +603,14 @@ function sendDialog(){
 }
 const actions={
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
- home:shelf,cancel:()=>modal.close(),cloud:configDialog,
+ save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,
  menu:()=>setMenu(!desk.classList.contains('open')),
  renameBook:()=>ask('書名を変更',book.name,name=>{book.name=name;save();lists()}),
  manage:()=>manage(doc),undo:()=>travel('undo'),redo:()=>travel('redo'),
- copy:()=>copy(doc.text),copyOutput:()=>{triggerConvert();if(plain)copy(plain)},copyBook:()=>copy(story(book).map(d=>d.name+'\n'+d.text).join('\n\n')),
+ copy:()=>copy(working),copyOutput:()=>{triggerConvert();if(plain)copy(plain)},copyBook:()=>copy(story(book).map(d=>d.name+'\n'+viewDoc(d).text).join('\n\n')),
  format:()=>{
-  const state=snap(),text=convert(doc.text,book.opts)
-  if(text===doc.text)return toast('変換する箇所はありません')
+  const state=snap(),text=convert(working,book.opts)
+  if(text===working)return toast('変換する箇所はありません')
   draft.value=text;draft.scrollTop=state[3];record(state);triggerConvert();toast('一話分を変換しました')
  },
  options,saveSettings,send:sendDialog,
@@ -572,11 +620,14 @@ const actions={
   book.prompt=$('request').value;save();modal.close()
  },
  more:()=>choices('メニュー',[['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
- whole:()=>{setMenu(false);read(book,null,mark)},preview:()=>read(book,doc.kind==='story'?{...doc,text:convert(doc.text,book.opts)}:doc,mark),closeRead,
+ whole:()=>{setMenu(false);read(viewBook(),null,(_,point)=>mark(book,dirty()&&point?.id===doc.id?{...point,context:''}:point))},preview:()=>read(book,doc.kind==='story'?{...doc,text:convert(working,book.opts)}:viewDoc(doc),mark),closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
- backup:()=>download(book.name+'.bunko.json',JSON.stringify(book))
+ backup:()=>download(book.name+'.bunko.json',JSON.stringify(viewBook()))
 }
 document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&doc&&!modal.open){
+  e.preventDefault();if(!e.isComposing)manualSave();return
+ }
  if(e.key==='Escape'&&!modal.open&&desk.classList.contains('open')){
   setMenu(false);$('menuToggle').focus()
  }
@@ -617,6 +668,9 @@ function receive(remote){
  if(!valid(remote))throw Error('形式が違います')
  const b=books.find(x=>x.id===remote.id)
  if(!b){books.push(remote);store(remote);if(!book)shelf();return}
+ if(b===book&&(dirty()||saving||composing)&&remote.rev!==b.rev){
+  deferred.set(remote.rev,remote);return
+ }
  let order=compare(b,remote)
  if(order==='conflict'&&!composing){
   const loser=b.rev>remote.rev?remote:b
@@ -643,7 +697,7 @@ function receive(remote){
  }
  cloud.cancel(b)
  if(!newerMark){remote.mark=b.mark;remote.markAt=b.markAt}
- if(order==='conflict'||composing&&book===b){
+ if(order==='conflict'){
   const conflict=fresh(b);conflict.name+='（競合・端末の控え）'
   if(book===b){
    const active=conflict.docs[b.docs.indexOf(doc)]
