@@ -1010,7 +1010,13 @@ function syncState(message){
   toast(message)
  }
  const on=cloud.connected()
- for(const button of document.querySelectorAll('[data-act=cloud]'))button.textContent=on?'直接接続中':fb.account()?'Firebase同期':'同期設定'
+ const label=on?'直接接続中':fb.account()?'Firebase同期':'同期設定'
+ for(const button of document.querySelectorAll('[data-act=cloud]')){
+  if(button.id==='editorSync'){
+   button.title=label+'を開く'
+   button.setAttribute('aria-label',button.title)
+  }else button.textContent=label
+ }
  if(book)status(book,savedLabel(book))
 }
 function receive(remote){
