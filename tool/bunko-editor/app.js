@@ -1,5 +1,5 @@
 import {journal,record as recordWriting} from './journal.js'
-import * as fb from './firebase.js'
+import * as fb from './firebase.js?v=2'
 import * as drive from './drive.js?v=14'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
@@ -124,7 +124,16 @@ function ask(title,value,fn){
  const input=content.querySelector('input');input.value=value;input.focus();input.select()
  content.querySelector('form').onsubmit=e=>{e.preventDefault();if(input.value.trim()){modal.close();fn(input.value.trim())}}
 }
-function status(b,s){if(book===b)$('mobileStatus').textContent=$('status').textContent=s}
+function status(b,s){
+ if(book===b){
+  for(const id of ['mobileStatus','status']){
+   const node=$(id)
+   node.textContent=s
+   node.dataset.warning=String(/未同期|同期失敗|未接続|同期未確認|保存失敗/.test(s))
+  }
+ }
+ updateSyncButton()
+}
 let pending=0
 const failures=new Set()
 let working='',saving=false
@@ -150,7 +159,7 @@ async function manualSave(){
  saving=false
  if(failures.has(b.id)){d.text=prior;rollback()}
  status(b,savedLabel(b))
- if(!failures.has(b.id))toast('端末に保存しました')
+ if(!failures.has(b.id))toast(fb.account()&&fb.saved(b)?'保存・同期済み':fb.settings()?'端末に保存しました（'+savedLabel(b)+'）':'端末に保存しました')
  drain()
  return !failures.has(b.id)&&!dirty()&&b===book
 }
@@ -170,17 +179,44 @@ function leave(next){
 }
 
 function savedLabel(b){
- if(b===book&&dirty())return '未保存'
  if(failures.has(b.id))return '保存失敗'
- if(fb.account())return firebaseState.startsWith('同期失敗')?'同期失敗':!fb.connected()?'端末に保存':fb.saved(b)?'同期済み':'同期待ち'
+ if(b===book&&saving)return '保存中…'
+ const unsaved=b===book&&dirty()
+ if(fb.account()||fb.settings()){
+  const prefix=unsaved?'未保存／保存分':'保存済・'
+  if(!fb.account())return prefix+'同期未確認（未接続）'
+  if(fb.saved(b)){
+   if(firebaseState.startsWith('同期失敗'))return prefix+'同期異常'
+   if(books.some(x=>!fb.saved(x)))return prefix+'他の本未同期'
+   return unsaved?'未保存（保存分同期済）':'保存・同期済'
+  }
+  if(fb.problem(b)||firebaseState.startsWith('同期失敗'))return prefix+'未同期（同期失敗）'
+  if(!fb.connected())return prefix+(firebaseState==='オフライン'?'未同期（オフライン）':'同期未確認')
+  return prefix+(fb.busy()?'同期中':'未同期')
+ }
+ if(unsaved)return '未保存'
  if(!cloud.connected())return '端末に保存'
  return cloud.waiting(b)?'同期中':'接続中'
 }
+function updateSyncButton(){
+ const button=$('editorSync')
+ if(!button)return
+ const unsynced=books.some(b=>!fb.saved(b))
+ const issue=firebaseState.startsWith('同期失敗')
+ const configured=!!fb.settings()
+ const busy=fb.busy()||manualSyncRequested
+ const retry=(unsynced||issue)&&fb.retryable()&&!busy&&!saving&&!pending&&!failures.size
+ button.disabled=!retry
+ button.dataset.syncState=retry?'retry':busy?'busy':configured&&(unsynced||issue)?'unavailable':'idle'
+ const label=retry?'保存済みデータをFirebaseと同期':!configured?'Firebase未設定':!fb.account()?'Firebase未接続':busy?'Firebase同期中':issue?'Firebase同期失敗':unsynced?'Firebase同期未完了（接続待ち）':'Firebase同期済み'
+ button.title=label;button.setAttribute('aria-label',label)
+ button.setAttribute('aria-busy',String(busy))
+}
 async function store(b,edit,removed){
- pending++
+ pending++;updateSyncButton()
  try{await persist(b,edit,removed);failures.delete(b.id);status(b,savedLabel(b))}
  catch{failures.add(b.id);status(b,'保存失敗');toast('端末に保存できません。書き出しで控えを保存してください')}
- finally{pending--}
+ finally{pending--;updateSyncButton()}
 }
 function save(b=book,edit,removed){
  b.at=Date.now();b.rev=uid()
@@ -685,19 +721,24 @@ function driveStatus(value,error){
 let firebaseState='',manualSyncRequested=false
 function syncNow(){
  if(!fb.account())return toast('Firebase未接続です。左メニューの同期設定から接続してください')
- if(!fb.connected())return toast('Firebaseに接続できていません。通信状態を確認してください')
+ if(!fb.retryable())return toast('Firebaseに接続できていません。通信状態を確認してください')
  if(saving||pending||failures.size)return toast('保存状態を確認してから同期してください')
- if(manualSyncRequested||firebaseState==='同期中')return toast('Firebase同期中です')
+ if(manualSyncRequested||fb.busy())return toast('Firebase同期中です')
+ if(books.every(fb.saved)&&!firebaseState.startsWith('同期失敗'))return
  manualSyncRequested=true
  toast(dirty()?'保存済みの原稿を同期します（未保存の変更は含みません）':'Firebase同期を開始しました')
- try{fb.sync()}catch(e){manualSyncRequested=false;report(e)}
+ try{updateSyncButton();fb.retry()}catch(e){manualSyncRequested=false;updateSyncButton();report(e)}
 }
 function firebaseStatus(s){
- firebaseState=s;syncState()
- if(manualSyncRequested&&(s==='同期済み'||s==='オフライン'||s==='未接続'||s.startsWith('同期失敗')||s==='同期データを読み込めません')){
+ const previous=firebaseState
+ firebaseState=s
+ if(manualSyncRequested&&(s==='同期済み'||s==='オフライン'||s==='未接続'||s==='同期待ち'||s.startsWith('同期失敗')||s==='同期データを読み込めません')){
   manualSyncRequested=false
   toast(s==='同期済み'?'Firebase同期済み':s)
+ }else if(s.startsWith('同期失敗')&&!previous.startsWith('同期失敗')){
+  toast('Firebase同期に失敗しました。保存・同期の状態を確認してください')
  }
+ syncState()
  if($('fbState'))$('fbState').textContent=s
  if(modal.open&&$('caption').textContent==='同期設定'&&!!$('fbLogout')!==!!fb.account())configDialog()
 }
@@ -1025,12 +1066,8 @@ function syncState(message){
  const on=cloud.connected()
  const label=on?'直接接続中':fb.account()?'Firebase同期':'同期設定'
  for(const button of document.querySelectorAll('[data-act=cloud]'))button.textContent=label
- const syncButton=$('editorSync')
- const state=fb.account()?firebaseState||'接続中':'未接続'
- syncButton.title='今すぐFirebase同期（'+state+'）'
- syncButton.setAttribute('aria-label',syncButton.title)
- syncButton.setAttribute('aria-busy',String(state==='同期中'))
  if(book)status(book,savedLabel(book))
+ else updateSyncButton()
 }
 function receive(remote){
  if(!valid(remote))throw Error('形式が違います')
