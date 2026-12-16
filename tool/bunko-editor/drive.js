@@ -164,4 +164,37 @@ export async function inbox(b,kind){
 }
 export const folderURL=async b=>'https://drive.google.com/drive/folders/'+await folder(b)
 
-
+// The editor creates this native Google Doc so its existing drive.file scope
+// can read it. ChatGPT appends one JSON record per line via its Docs connector.
+export async function chatgptInbox(b){
+ const key=b.id+'-chatgpt-inbox-v1'
+ const existing=await locate(key)
+ if(existing)return existing.id
+ return (await (await drive('','POST',JSON.stringify({
+  name:'ChatGPT受信箱 — '+b.name,
+  mimeType:'application/vnd.google-apps.document',
+  parents:[await folder(b)],appProperties:{bunko:key}
+ }))).json()).id
+}
+export async function readChatgptInbox(b){
+ const id=await chatgptInbox(b)
+ const text=await (await drive('/'+id+'/export?mimeType=text%2Fplain')).text()
+ return parseChatgptInbox(text)
+}
+export function parseChatgptInbox(text){
+ const items=[],seen=new Set()
+ let invalid=0
+ for(const line of text.replace(/^\uFEFF/,'').split(/\r?\n/)){
+  if(!line.trim())continue
+  try{
+   const x=JSON.parse(line)
+   if(!x||x.v!==1||typeof x.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x.id)||
+    !['ref','memo','plot'].includes(x.kind)||typeof x.name!=='string'||!x.name.trim()||typeof x.text!=='string'||!x.text.trim())throw Error('形式が違います')
+   const id=x.id.toLowerCase()
+   if(seen.has(id))continue
+   seen.add(id)
+   items.push({id,kind:x.kind,name:x.name.trim().slice(0,180),text:x.text.replace(/\r\n?/g,'\n')})
+  }catch{invalid++}
+ }
+ return {items,invalid}
+}
