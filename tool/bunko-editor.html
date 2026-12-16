@@ -53,7 +53,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=16">
+<link rel="stylesheet" href="bunko-editor/style.css?v=17">
 </head>
 <body>
 <section id="home">
@@ -102,6 +102,24 @@
     <button class="btn primary" id="convertBtn" data-act="format">変換 ▸</button>
   </div>
 </header>
+
+<section id="findPanel" aria-label="本文の検索・置換" hidden>
+  <div class="find-row">
+    <label for="findQuery">検索</label>
+    <input type="text" id="findQuery" placeholder="検索する文字列" autocomplete="off" spellcheck="false">
+    <output id="findCount" aria-live="polite">検索語を入力</output>
+    <button id="findPrev" data-act="findPrev" title="前の一致箇所（Shift＋Enter）" aria-label="前の一致箇所" disabled>↑</button>
+    <button id="findNext" data-act="findNext" title="次の一致箇所（Enter）" aria-label="次の一致箇所" disabled>↓</button>
+    <button data-act="findClose" title="閉じる（Esc）" aria-label="検索を閉じる">✕</button>
+  </div>
+  <div class="find-row">
+    <label for="replaceQuery">置換</label>
+    <input type="text" id="replaceQuery" placeholder="置換後の文字列" autocomplete="off" spellcheck="false">
+    <button id="replaceOne" data-act="replaceOne" disabled>置換</button>
+    <button id="replaceAll" data-act="replaceAll" disabled>すべて置換</button>
+  </div>
+  <small>現在の話の本文を検索・置換します。</small>
+</section>
 
 <div class="options-bar" id="optionBar">
   <span class="opt-label">変換オプション：</span>
@@ -176,5 +194,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=21"></script>
+<script type="module" src="bunko-editor/app.js?v=22"></script>
 </body></html>
