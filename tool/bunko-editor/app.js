@@ -1,6 +1,6 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js?v=2'
-import * as drive from './drive.js?v=15'
+import * as drive from './drive.js?v=16'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -146,6 +146,7 @@ function drain(){
  const updates=[...deferred.values()]
  deferred.clear()
  for(const update of updates)receive(update)
+ kickDriveCheck()
 }
 async function manualSave(){
  if(!doc||composing||saving)return
@@ -216,7 +217,7 @@ async function store(b,edit,removed){
  pending++;updateSyncButton()
  try{await persist(b,edit,removed);failures.delete(b.id);status(b,savedLabel(b))}
  catch{failures.add(b.id);status(b,'保存失敗');toast('端末に保存できません。書き出しで控えを保存してください')}
- finally{pending--;updateSyncButton()}
+ finally{pending--;updateSyncButton();kickDriveCheck()}
 }
 function save(b=book,edit,removed){
  b.at=Date.now();b.rev=uid()
@@ -709,9 +710,104 @@ function fresh(raw){
  return b
 }
 function report(e){toast(e.message||String(e))}
-let driveState=''
+let driveState='',driveCheckRequested=false,driveChecking=false
+const declinedDrive=new Set()
+// Compare manuscript content rather than serialization order or sync-only metadata.
+function canonicalContent(value){
+ if(Array.isArray(value))return value.map(canonicalContent)
+ if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonicalContent(value[k])]))
+ return value
+}
+function bookContent(b){
+ return JSON.stringify(canonicalContent({name:b.name,docs:b.docs.map(d=>({id:d.id,name:d.name,kind:d.kind,text:d.text})),
+  opts:{...defaults,...b.opts},dict:b.dict||{},project:b.project||'',prompt:b.prompt||'',trashed:!!b.trashed}))
+}
+function driveDecision(local,remote){
+ if(!local)return 'download'
+ if(!remote)return 'create'
+ if(bookContent(local)===bookContent(remote))return 'same'
+ return remote.at>local.at?'download':'confirm'
+}
+function driveSafe(){
+ return startupComplete&&drive.driveReady()&&!document.hidden&&!modal.open&&!$('journal').open&&!dirty()&&!composing&&!saving&&!pending&&!failures.size
+}
+function kickDriveCheck(){
+ if(driveCheckRequested&&!driveChecking)queueMicrotask(checkDriveBooks)
+}
+function requestDriveCheck(){
+ driveCheckRequested=true;kickDriveCheck()
+}
+function driveSnapshot(remote,local){
+ const b=structuredClone(remote)
+ if(!local)return b
+ // Preserve independent reading progress and journal/receipt data while choosing the newer manuscript.
+ const clock={...local.clock}
+ for(const [k,v] of Object.entries(b.clock||{}))clock[k]=Math.max(clock[k]||0,v)
+ clock[device]=(clock[device]||0)+1
+ b.clock=clock;b.rev=uid()
+ if((local.markAt||0)>(b.markAt||0)&&b.docs.some(d=>d.id===local.mark?.id)){
+  b.mark=local.mark;b.markAt=local.markAt
+ }
+ const writing=new Map()
+ for(const entry of [...(Array.isArray(local.writing)?local.writing:[]),...(Array.isArray(b.writing)?b.writing:[])])
+  if(Array.isArray(entry)&&typeof entry[0]==='string')writing.set(entry[0],entry)
+ if(writing.size)b.writing=[...writing.values()]
+ const receipts=[...(Array.isArray(local.chatgptReceived)?local.chatgptReceived:[]),...(Array.isArray(b.chatgptReceived)?b.chatgptReceived:[])]
+ if(receipts.length)b.chatgptReceived=[...new Set(receipts)]
+ return b
+}
+async function checkDriveBooks(){
+ if(!driveCheckRequested||driveChecking||!driveSafe())return
+ driveCheckRequested=false;driveChecking=true
+ try{
+  const groups=await drive.snapshots()
+  if(!driveSafe()){driveCheckRequested=true;return}
+  const snapshots=new Map()
+  for(const [id,items] of groups){
+   if(items.some(item=>!valid(item.data)))throw Error('Driveの本の形式を確認できません')
+   const sorted=[...items].sort((a,b)=>b.data.at-a.data.at||String(a.file.id).localeCompare(String(b.file.id)))
+   const latest=sorted[0]
+   if(sorted.some(item=>item.data.at===latest.data.at&&bookContent(item.data)!==bookContent(latest.data)))
+    throw Error('Driveに同じ更新日時の異なる保存データがあるため、比較を中止しました')
+   snapshots.set(id,{...latest,files:items.map(item=>item.file)})
+  }
+  // Read newer Drive snapshots first; no confirmation for identical content.
+  for(const [id,item] of snapshots){
+   if(!driveSafe()){driveCheckRequested=true;return}
+   const local=books.find(b=>b.id===id)
+   if(driveDecision(local,item.data)==='download'){
+    await receive(driveSnapshot(item.data,local),true)
+    if(failures.has(id))throw Error('Driveのデータを端末に保存できませんでした')
+   }
+  }
+  for(const local of [...books]){
+   if(!driveSafe()){driveCheckRequested=true;return}
+   const item=snapshots.get(local.id),remote=item?.data
+   const decision=driveDecision(local,remote)
+   if(decision!=='confirm'&&decision!=='create')continue
+   const key=local.id+':'+local.rev+':'+(item?.file.version||'new')
+   if(declinedDrive.has(key))continue
+   const localTime=new Date(local.at).toLocaleString('ja-JP')
+   const remoteTime=remote?new Date(remote.at).toLocaleString('ja-JP'):'Driveに保存データなし'
+   const message='「'+local.name+'」\n端末：'+localTime+'\nDrive：'+remoteTime+'\n\n'+(remote?'クラウドデータに上書きしますか？':'クラウドに保存しますか？')
+   if(!confirm(message)){declinedDrive.add(key);continue}
+   const snapshot=structuredClone(local),signature=bookContent(snapshot)
+   await drive.writeSnapshot(snapshot,item,()=>{
+    const current=books.find(b=>b.id===snapshot.id)
+    return driveSafe()&&current?.rev===snapshot.rev&&current.at===snapshot.at&&bookContent(current)===signature
+   })
+  }
+  driveState='Drive接続済み・比較完了'
+  if($('driveStatus'))$('driveStatus').textContent=driveState
+ }catch(e){
+  driveState='Driveの比較・保存に失敗しました'
+  if($('driveStatus'))$('driveStatus').textContent=driveState
+  report(e)
+ }finally{driveChecking=false;if(driveCheckRequested&&driveSafe())kickDriveCheck()}
+}
 function driveStatus(value,error){
  driveState=value
+ if(value==='Drive接続済み')requestDriveCheck()
  if(error)toast(error)
  else if(value&&!drive.driveReady())toast(value)
  syncState()
@@ -782,7 +878,7 @@ function driveDialog(){
  state.id='driveStatus';state.setAttribute('role','status')
  panel.append(el('b','ChatGPT連携・旧データの取り込み'),state)
  if(drive.driveReady()){
-  panel.append(btn('旧データを取り込む',async()=>{try{const n=await drive.importBooks();state.textContent=n+' 件を確認しました';fb.sync()}catch(e){state.textContent=e.message}},'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();driveDialog()}))
+  panel.append(btn('Driveと端末を比較',()=>{modal.close();requestDriveCheck()},'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();driveDialog()}))
  }else{
   if(drive.autoEnabled())panel.append(btn('自動再接続を停止',()=>{drive.disconnect();driveDialog()}))
   const input=el('input')
@@ -1069,14 +1165,14 @@ function syncState(message){
  if(book)status(book,savedLabel(book))
  else updateSyncButton()
 }
-function receive(remote){
+function receive(remote,fromDrive=false){
  if(!valid(remote))throw Error('形式が違います')
  const b=books.find(x=>x.id===remote.id)
- if(!b){books.push(remote);store(remote);fb.schedule(remote);if(!book)shelf();return}
+ if(!b){books.push(remote);const saved=store(remote);if(!book)shelf();if(fromDrive)return saved.then(()=>{if(!failures.has(remote.id)){cloud.schedule(remote);fb.schedule(remote)}});fb.schedule(remote);return}
  if(b===book&&(dirty()||saving||composing)&&remote.rev!==b.rev){
   deferred.set(remote.rev,remote);return
  }
- let order=compare(b,remote)
+ let order=fromDrive?'remote':compare(b,remote)
  if(order==='conflict'&&!composing){
   const loser=b.rev>remote.rev?remote:b
   if(!books.some(x=>x.id===loser.rev)){
@@ -1119,7 +1215,7 @@ function receive(remote){
  if(book===b){
   if(remote.trashed){
    if(modal.open)modal.close()
-   shelf();toast('別の端末でゴミ箱に移されました')
+   shelf();if(!fromDrive)toast('別の端末でゴミ箱に移されました')
   }else{
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
@@ -1137,8 +1233,10 @@ function receive(remote){
   }
   }
  }
- store(remote,null,stale);fb.schedule(remote)
+ const saved=store(remote,null,stale)
  if(!book)shelf()
+ if(fromDrive)return saved.then(()=>{if(!failures.has(remote.id)){cloud.schedule(remote);fb.schedule(remote)}})
+ fb.schedule(remote)
 }
 const callbacks={
  state:syncState,receive,
@@ -1153,6 +1251,7 @@ let startupComplete=false
 function restoreDriveWhenSafe(){
  if(!startupComplete||document.hidden||modal.open||saving||pending||dirty()||composing||failures.size)return
  if(drive.autoEnabled()&&!drive.driveReady())drive.restoreOnOpen()
+ else if(drive.driveReady())requestDriveCheck()
 }
 async function start(){
  try{books=await loadBooks(histories);restoreRoute()}catch{alert('保存領域を開けませんでした');return}
@@ -1177,9 +1276,12 @@ async function start(){
   return true
  }
  startupComplete=true
+ kickDriveCheck()
  syncState()
  return true
 }
+modal.addEventListener('close',kickDriveCheck)
+$('journal').addEventListener('close',kickDriveCheck)
 document.addEventListener('visibilitychange',restoreDriveWhenSafe)
 addEventListener('online',restoreDriveWhenSafe)
 // Keep the editor toolbar inside the visible area when the mobile keyboard opens.
