@@ -1,6 +1,6 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js?v=2'
-import * as drive from './drive.js?v=14'
+import * as drive from './drive.js?v=15'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -184,7 +184,7 @@ function savedLabel(b){
  const unsaved=b===book&&dirty()
  if(fb.account()||fb.settings()){
   const prefix=unsaved?'未保存／保存分':'保存済・'
-  if(!fb.account())return prefix+'同期未確認（未接続）'
+  if(!fb.account())return prefix+(firebaseState==='接続中'?'同期接続中':firebaseState.startsWith('同期失敗')?'未同期（接続失敗）':'同期未確認（未接続）')
   if(fb.saved(b)){
    if(firebaseState.startsWith('同期失敗'))return prefix+'同期異常'
    if(books.some(x=>!fb.saved(x)))return prefix+'他の本未同期'
@@ -204,7 +204,7 @@ function updateSyncButton(){
  const unsynced=books.some(b=>!fb.saved(b))
  const issue=firebaseState.startsWith('同期失敗')
  const configured=!!fb.settings()
- const busy=fb.busy()||manualSyncRequested
+ const busy=fb.busy()||manualSyncRequested||firebaseState==='接続中'
  const retry=(unsynced||issue)&&fb.retryable()&&!busy&&!saving&&!pending&&!failures.size
  button.disabled=!retry
  button.dataset.syncState=retry?'retry':busy?'busy':configured&&(unsynced||issue)?'unavailable':'idle'
@@ -1149,14 +1149,21 @@ const callbacks={
  }
 }
 const resumeLogin=drive.redirectResult()
+let startupComplete=false
+function restoreDriveWhenSafe(){
+ if(!startupComplete||document.hidden||modal.open||saving||pending||dirty()||composing||failures.size)return
+ if(drive.autoEnabled()&&!drive.driveReady())drive.restoreOnOpen()
+}
 async function start(){
  try{books=await loadBooks(histories);restoreRoute()}catch{alert('保存領域を開けませんでした');return}
  for(const b of books){
   for(const key of ['owner','dirty','base','markDirty'])delete b[key]
  }
  cloud.init(callbacks)
- fb.init(device,{books:()=>books,state:firebaseStatus,receive}).catch(e=>firebaseStatus(e.code||'Firebaseに接続できません。設定と通信を確認してください'))
  drive.init(device,{books:()=>books,state:driveStatus,receive})
+ if(fb.settings())firebaseStatus('接続中')
+ fb.init(device,{books:()=>books,state:firebaseStatus,receive}).catch(e=>firebaseStatus('同期失敗 '+(e.code||'Firebaseに接続できません')))
+
  if(resumeLogin){
   driveState='Driveの接続先を確認中…'
   if(resumeLogin.automatic){
@@ -1165,10 +1172,16 @@ async function start(){
    driveDialog()
    resumeLogin().then(driveDialog).catch(e=>{driveState=e.message;driveDialog()})
   }
- }else drive.restoreOnOpen()
+ }else if(drive.restoreOnOpen()){
+  syncState()
+  return true
+ }
+ startupComplete=true
  syncState()
  return true
 }
+document.addEventListener('visibilitychange',restoreDriveWhenSafe)
+addEventListener('online',restoreDriveWhenSafe)
 // Keep the editor toolbar inside the visible area when the mobile keyboard opens.
 if(window.visualViewport){
  const viewport=window.visualViewport
