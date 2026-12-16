@@ -40,26 +40,37 @@ export function authURL(id,automatic=false){
 }
 export function redirectLogin(id){location.assign(authURL(id))}
 export function restoreOnOpen(){
- if(!autoEnabled()||navigator.onLine===false)return false
+ if(driveReady()||!autoEnabled())return false
+ if(navigator.onLine===false){handlers?.state('Drive未接続（オフライン）');return false}
  // A failed silent attempt must not cause a redirect loop.
- if(Date.now()-Number(sessionStorage.getItem(autoAttemptKey)||0)<600000)return false
+ if(Date.now()-Number(sessionStorage.getItem(autoAttemptKey)||0)<600000){
+  handlers?.state('Drive未接続（必要に応じて再認証）');return false
+ }
  try{
   sessionStorage.setItem(autoAttemptKey,String(Date.now()))
-  location.replace(authURL(clientID(),true))
+  const url=authURL(clientID(),true)
+  handlers?.state('Drive自動接続中…')
+  location.replace(url)
   return true
  }catch{
   sessionStorage.removeItem(authKey)
+  handlers?.state('Driveの自動接続に失敗しました')
   return false
  }
 }
 export function redirectResult(){
- const params=new URLSearchParams(location.hash.slice(1))
- if(!params.has('access_token')&&!params.has('error'))return null
+ let params=new URLSearchParams(location.hash.slice(1))
  const saved=JSON.parse(sessionStorage.getItem(authKey)||'null')
+ let callbackQuery=false
+ if(!params.has('access_token')&&!params.has('error')){
+  const query=new URLSearchParams(location.search)
+  if(!saved||query.get('state')!==saved.state||!query.has('error'))return null
+  params=query;callbackQuery=true
+ }
  sessionStorage.removeItem(authKey)
  const validState=!!(saved&&saved.state&&params.get('state')===saved.state&&Date.now()-saved.at<=600000)
  // Keep the editor's route across OAuth's fixed redirect URI, never the token.
- const search=validState&&typeof saved.returnSearch==='string'&&/^\?[^#]*$/.test(saved.returnSearch)?saved.returnSearch:location.search
+ const search=validState&&typeof saved.returnSearch==='string'&&/^(?:\?[^#]*)?$/.test(saved.returnSearch)?saved.returnSearch:callbackQuery?'':location.search
  history.replaceState(null,'',location.pathname+search)
  const resume=async()=>{
   if(!validState)throw Error('認証を確認できません。もう一度接続してください')
@@ -94,6 +105,7 @@ async function accept(id,r,seq,automatic=false){
  localStorage.setItem(hintKey,user.emailAddress)
  localStorage.setItem(autoKey,'on')
  sessionStorage.removeItem(autoAttemptKey)
+ clearTimeout(expiryTimer)
  token=r.access_token;expires=Date.now()+Number(r.expires_in||3600)*1000-15000
  expiryTimer=setTimeout(()=>disconnect('Driveの再接続が必要です'),expires-Date.now())
  handlers.state('Drive接続済み')
