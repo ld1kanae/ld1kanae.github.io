@@ -791,6 +791,7 @@ async function checkDriveBooks(){
    const remoteTime=remote?new Date(remote.at).toLocaleString('ja-JP'):'Driveに保存データなし'
    const message='「'+local.name+'」\n端末：'+localTime+'\nDrive：'+remoteTime+'\n\n'+(remote?'クラウドデータに上書きしますか？':'クラウドに保存しますか？')
    if(!confirm(message)){declinedDrive.add(key);continue}
+   if(!driveSafe()||!books.includes(local)){driveCheckRequested=true;return}
    const snapshot=structuredClone(local),signature=bookContent(snapshot)
    await drive.writeSnapshot(snapshot,item,()=>{
     const current=books.find(b=>b.id===snapshot.id)
@@ -1197,7 +1198,7 @@ function receive(remote,fromDrive=false){
   return
  }
  cloud.cancel(b)
- if(!newerMark){remote.mark=b.mark;remote.markAt=b.markAt}
+ if(!newerMark&&(!fromDrive||remote.docs.some(d=>d.id===b.mark?.id))){remote.mark=b.mark;remote.markAt=b.markAt}
  if(order==='conflict'){
   const conflict=fresh(b);conflict.name+='（競合・端末の控え）'
   if(book===b){
