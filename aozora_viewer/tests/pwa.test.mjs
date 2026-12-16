@@ -12,4 +12,4 @@ test('manifest, touch icon and cached shell use the same paths',async()=>{
 });
 
 
-test('web favicon uses the app icon',()=>{assert.ok(html.includes('rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png"'));});
+test('web favicon uses the app icon',async()=>{const html=(await get('index.html')).toString();assert.ok(html.includes('rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png"'));});
