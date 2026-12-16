@@ -1,5 +1,5 @@
 const CACHE='aozora-viewer-shell-20261216-sync-4';
-const FILES=['./','./index.html','./manifest.webmanifest','./icons/icon-180.png','./icons/icon-192.png','./icons/icon-512.png','./style.css','./app.js','./ranking.js','./book-order.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./user-data.js','./firebase-config.js','./firebase-sync.js','./email-auth.js','./sync-model.js','./reader-points.js','./viewport.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
+const FILES=['./','./index.html','./manifest.webmanifest','./icons/icon-192.png','./style.css','./app.js','./ranking.js','./book-order.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./user-data.js','./firebase-config.js','./firebase-sync.js','./email-auth.js','./sync-model.js','./reader-points.js','./viewport.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
 const base=new URL('./',self.location);
 const shellPaths=new Set(FILES.map(file=>new URL(file,base).pathname));
 const limited=async(promise)=>{let timer;try{return await Promise.race([promise,new Promise(resolve=>timer=setTimeout(()=>resolve(undefined),700))]);}finally{clearTimeout(timer);}};
