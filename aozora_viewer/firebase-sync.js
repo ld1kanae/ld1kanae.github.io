@@ -1,10 +1,11 @@
 import {firebaseConfig,sdkBase} from './firebase-config.js';
 import {itemIds,itemPoint,changes,project} from './sync-model.js';
 import {exportPersonal,applyRemotePersonal,subscribePersonal} from './user-data.js';
+import {canAddPassword,emailAuthAction} from './email-auth.js';
 
 // The journal is independent of the book cache. Keep it even while signed out.
 // One browser profile is deliberately bound to one Firebase UID so a second
-// Google account cannot accidentally inherit the first account's local data.
+// account cannot accidentally inherit the first account's local data.
 const OWNER='aozora:sync:owner', PREFIX='aozora:sync:pending:';
 const readOwner=()=>localStorage.getItem(OWNER);
 function pending(uid) {
@@ -22,12 +23,24 @@ function enqueue(uid,id,present,seed=false) {
   if(seed && localStorage.getItem(key)!==null)return;
   localStorage.setItem(key,JSON.stringify({id,present,seed,token:crypto.randomUUID()}));
 }
-export function startFirebaseSync({status,button,retry,onChange}) {
+export function startFirebaseSync({status,button,retry,emailForm,emailInput,passwordInput,emailLogin,emailRegister,emailLink,onChange}) {
   let sdk, loading, auth, db, uid=null, stop=null, generation=0, flushing=false, blocked=false, confirmed=null, snapshotVersion=0, retryTimer;
+  let authBusy=false;
   const say=message=>{status.textContent=message;};
   const errorText=e=>e?.code || e?.message || 'unknown';
   const still=(id,g)=>uid===id&&generation===g;
-  const refreshButton=()=>{button.textContent=auth?.currentUser?'ログアウト':'Googleでログイン';button.disabled=false;};
+  const refreshButton=()=>{
+    const user=auth?.currentUser,link=canAddPassword(user,uid);
+    button.textContent=user?'ログアウト':'Googleでログイン';
+    button.disabled=authBusy||!!loading;
+    emailForm.hidden=!!user&&!link;
+    emailInput.readOnly=!!link;
+    emailInput.autocomplete=link?'email':'username';
+    passwordInput.autocomplete=link?'new-password':'current-password';
+    if(link)emailInput.value=user.email;
+    emailLogin.hidden=!!user;emailRegister.hidden=!!user;emailLink.hidden=!link;
+    for(const control of [emailLogin,emailRegister,emailLink,emailInput,passwordInput])control.disabled=authBusy||!!loading;
+  };
   const fail=e=>say('同期できませんでした（'+errorText(e)+'）。端末内の保存は継続します。');
   function journalError(e){blocked=true;fail(e);say('同期用の保存領域に書き込めません。クラウドからの上書きを停止しました。');}
   subscribePersonal((key,before,after)=>{
@@ -53,7 +66,7 @@ export function startFirebaseSync({status,button,retry,onChange}) {
       applyRemotePersonal(key,value);changed=true;
     }
     if(changed)onChange();
-    say('同期済み：'+(auth.currentUser?.email||'Googleアカウント'));
+    say('同期済み：'+(auth.currentUser?.email||'ログイン中のアカウント'));
   }
   async function pump() {
     if(!uid||blocked||flushing||!sdk)return;
@@ -103,13 +116,13 @@ export function startFirebaseSync({status,button,retry,onChange}) {
     if(!user){say('未ログイン（端末内の保存は利用できます）');return;}
     try{
       const owner=readOwner();
-      if(owner&&owner!==user.uid){say('このブラウザに紐づいたGoogleアカウントでログインしてください。データは転送していません。');return;}
+      if(owner&&owner!==user.uid){say('このブラウザに紐づいたアカウントでログインしてください。データは転送していません。');return;}
       if(!owner){
         for(const [key,values] of Object.entries(exportPersonal().values))
           for(const id of itemIds(key,values))enqueue(user.uid,id,true,true);
         localStorage.setItem(OWNER,user.uid);
       }
-      uid=user.uid;
+      uid=user.uid;refreshButton();
       const id=uid,g=generation,coll=sdk.collection(db,'users',id,'readerItems');
       say('同期準備中…');
       stop=sdk.onSnapshot(coll,{includeMetadataChanges:true},snapshot=>{
@@ -124,7 +137,7 @@ export function startFirebaseSync({status,button,retry,onChange}) {
   async function load(){
     if(sdk)return;
     if(loading)return loading;
-    button.disabled=true;say('同期機能を読み込んでいます…');
+    button.disabled=true;for(const control of [emailLogin,emailRegister,emailLink,emailInput,passwordInput])control.disabled=true;say('同期機能を読み込んでいます…');
     loading=(async()=>{
       try{
         const [appApi,authApi,storeApi]=await Promise.all([
@@ -133,32 +146,61 @@ export function startFirebaseSync({status,button,retry,onChange}) {
         const app=appApi.getApps().find(a=>a.name==='aozora-sync')||appApi.initializeApp(firebaseConfig,'aozora-sync');
         auth=authApi.getAuth(app);db=storeApi.getFirestore(app);
         sdk={...authApi,...storeApi};
+        await auth.authStateReady();
         sdk.onAuthStateChanged(auth,connected,fail);
-        refreshButton();
-      }catch(e){fail(e);button.disabled=false;button.textContent='同期機能を読み込む';}
-      finally{loading=null;}
+      }catch(e){sdk=null;fail(e);}
+      finally{loading=null;refreshButton();}
     })();
     return loading;
   }
   button.onclick=async()=>{
     if(!sdk){await load();return;}
-    button.disabled=true;
+    if(authBusy)return;
+    authBusy=true;refreshButton();
     try{
-      if(auth.currentUser)await sdk.signOut(auth);
+      if(auth.currentUser){await sdk.signOut(auth);emailInput.value='';passwordInput.value='';}
       else await sdk.signInWithPopup(auth,new sdk.GoogleAuthProvider());
     }catch(e){fail(e);}
-    finally{refreshButton();}
+    finally{authBusy=false;refreshButton();}
   };
+  async function submitEmail(mode){
+    if(authBusy||loading)return;
+    if(!emailForm.reportValidity())return;
+    const email=emailInput.value,password=passwordInput.value;
+    authBusy=true;refreshButton();
+    try{
+      if(!sdk)await load();
+      if(!sdk)throw Error('認証機能を読み込めませんでした。');
+      await emailAuthAction(sdk,auth,{mode,email,password,owner:readOwner(),uid});
+      if(mode==='link')say('同じアカウントにメール・パスワード認証を追加しました。');
+    }catch(e){
+      const messages={
+        'auth/invalid-credential':'メールアドレスまたはパスワードを確認してください。',
+        'auth/wrong-password':'メールアドレスまたはパスワードを確認してください。',
+        'auth/user-not-found':'メールアドレスまたはパスワードを確認してください。',
+        'auth/email-already-in-use':'このメールアドレスは登録済みです。既存の認証方法でログインしてください。',
+        'auth/weak-password':'Firebaseのパスワード要件を満たしてください。',
+        'auth/operation-not-allowed':'Firebase Consoleでメール/パスワード認証を有効にしてください。',
+        'auth/requires-recent-login':'一度ログアウトし、元の認証方法で再ログインしてください。',
+        'auth/credential-already-in-use':'この認証情報は別のアカウントで使用されています。データの統合は行いません。',
+        'auth/provider-already-linked':'この認証方法は既に追加されています。',
+        'auth/network-request-failed':'ネットワーク接続を確認してください。'
+      };
+      say('認証できませんでした：'+(messages[e?.code]||errorText(e)));
+    }finally{passwordInput.value='';authBusy=false;refreshButton();}
+  }
+  emailForm.addEventListener('submit',event=>{event.preventDefault();void submitEmail(auth?.currentUser?'link':event.submitter===emailRegister?'register':'login');});
   retry.onclick=()=>{
     if(!sdk){void load();return;}
     if(auth.currentUser&&!blocked)connected(auth.currentUser);
     else if(blocked)say('保存領域を利用できる状態でページを再読み込みしてください。');
-    else say('Googleでログインしてください。');
+    else say('Googleまたはメールアドレスでログインしてください。');
   };
   window.addEventListener('online',()=>{if(uid)void pump();else if(!sdk)void load();});
   window.addEventListener('storage',event=>{
     if(event.key?.startsWith(PREFIX)&&uid)void pump();
   });
   // Avoid loading external SDKs in test / local previews; login can still load it.
+  refreshButton();
   if(location.hostname==='ld1kanae.github.io')void load();
 }

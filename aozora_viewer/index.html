@@ -71,13 +71,18 @@
     <h3>端末間同期</h3>
     <p class="muted" id="syncStatus" role="status">未ログイン（端末内に保存）</p>
     <div class="data-actions"><button class="btn" id="syncLogin">Googleでログイン</button><button class="btn" id="syncRetry">同期を再試行</button></div>
-    <p class="muted">お気に入りと栞を同じGoogleアカウントの端末間で同期します。初回ログイン時に既存データを統合します。このブラウザは最初のアカウントに紐づき、ログアウト後も端末内のデータは残ります。</p>
+    <form id="syncEmailForm" class="sync-email-form">
+      <label for="syncEmail">メールアドレス</label><input id="syncEmail" type="email" autocomplete="username" required>
+      <label for="syncPassword">パスワード</label><input id="syncPassword" type="password" autocomplete="current-password" required>
+      <div class="data-actions"><button class="btn" id="syncEmailLogin" type="submit">メールでログイン</button><button class="btn" id="syncEmailRegister" type="submit">新規登録</button><button class="btn" id="syncEmailLink" type="submit" hidden>このアカウントにパスワードを追加</button></div>
+    </form>
+    <p class="muted">お気に入りと栞を同じアカウントの端末間で同期します。初回ログイン時に既存データを統合します。このブラウザは最初のアカウントに紐づき、ログアウト後も端末内のデータは残ります。</p>
     <p class="muted" id="savedDataMessage" role="status"></p><div class="data-actions"><button class="btn" id="exportData">お気に入り・栞をファイルに保存</button><label class="btn">保存ファイルから復元<input id="importData" type="file" accept="application/json,.json" hidden></label></div>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
   (()=>{
-    const build='20261216-sync-1',key='aozora:boot-recovery';
+    const build='20261216-sync-2',key='aozora:boot-recovery';
     let initialized=false,reloading=false;
     const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
     const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};
