@@ -1,4 +1,4 @@
-import * as drive from './drive.js?v=7'
+import * as drive from './drive.js?v=8'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -388,7 +388,7 @@ function driveStatus(value,error){
  if(line)line.textContent=value||'端末に保存'
 }
 function configDialog(){
- dialog('同期設定 · v7','<div class="stack"></div>')
+ dialog('同期設定 · v8','<div class="stack"></div>')
  const panel=content.firstChild
  const state=el('small',driveState||(drive.clientID()?'Driveに再接続してください':'端末に保存中'))
  state.id='driveStatus';state.setAttribute('role','status')
@@ -416,29 +416,31 @@ function configDialog(){
     prepare.replaceWith(login)
    }catch(e){state.textContent=e.message;prepare.disabled=false}
   },'primary')
-  const form=el('form','','stack')
-  form.method='get';form.action='https://accounts.google.com/o/oauth2/v2/auth';form.target='_self'
+  const form=el('div','','stack')
   input.autocomplete='off';input.autocapitalize='none';input.spellcheck=false
-  const submit=el('button','Googleでログインして接続','primary')
-  submit.type='submit'
+  const submit=el('a','Googleでログインして接続','googleConnect')
+  submit.target='_self'
   const feedback=el('strong','')
   feedback.setAttribute('role','alert')
-  form.onsubmit=e=>{
+  function updateLink(){
+   submit.removeAttribute('href')
    try{
-    if(pending||failures.size)throw Error('端末に保存中、または保存に失敗しています。保存状態を確認してください。')
-    drive.redirectLogin(input.value.trim(),form)
-    submit.textContent='Googleの認証ページに移動中…'
-    feedback.textContent='このタブでGoogleを開きます。'
-    setTimeout(()=>{
-     submit.textContent='Googleでログインして接続'
-     feedback.textContent='移動しない場合は下の「別ウィンドウで認証」をお試しください。'
-    },5000)
-   }catch(err){
-    e.preventDefault();feedback.textContent=err.message
-    feedback.scrollIntoView({block:'nearest'})
-   }
+    submit.href=drive.authURL(input.value.trim())
+    feedback.textContent='接続先を準備しました'
+   }catch(err){feedback.textContent=err.message}
   }
-  form.append(input,submit,feedback)
+  input.oninput=updateLink
+  input.onchange=updateLink
+  if(input.value)updateLink()
+  submit.onclick=e=>{
+   updateLink()
+   if(pending||failures.size){e.preventDefault();feedback.textContent='端末に保存中、または保存に失敗しています。保存状態を確認してください。';return}
+   if(!submit.hasAttribute('href')){e.preventDefault();input.focus();return}
+   feedback.textContent='Googleの認証ページに移動中…'
+   setTimeout(()=>{feedback.textContent='移動しない場合は「別ウィンドウで認証」をお試しください。'},5000)
+  }
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit.click()}
+  form.append(input,feedback,submit)
   const other=el('details')
   other.append(el('summary','別ウィンドウで認証'),prepare)
   panel.append(el('small','同じタブで接続します。Googleの承認済みリダイレクトURIに以下を登録してください。'),el('code',location.origin+location.pathname),form,other)
@@ -657,7 +659,7 @@ function receive(remote){
  if(book===b){
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
-  if(modal.open&&!['端末間の同期','同期設定 · v7'].includes($('caption').textContent))modal.close()
+  if(modal.open&&!['端末間の同期','同期設定 · v8'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
   book=remote;select(d);if(reading)read(book,null,mark)
  }
@@ -702,6 +704,19 @@ if(window.visualViewport){
  draft.addEventListener('focus',fit)
  draft.addEventListener('blur',()=>requestAnimationFrame(fit))
 }
+const install=$('install'),installHelp=$('installHelp')
+let installEvent
+install.hidden=matchMedia('(display-mode: standalone)').matches||!/Android/i.test(navigator.userAgent)
+window.addEventListener('beforeinstallprompt',e=>{
+ e.preventDefault();installEvent=e;install.hidden=false;installHelp.hidden=true
+})
+install.onclick=async()=>{
+ if(!installEvent){installHelp.hidden=false;return}
+ const event=installEvent;installEvent=null
+ try{await event.prompt();if((await event.userChoice).outcome==='accepted')install.hidden=true}
+ catch{installHelp.hidden=false}
+}
+window.addEventListener('appinstalled',()=>{install.hidden=installHelp.hidden=true})
 document.querySelector('[data-act=new]').disabled=true
 async function boot(){
  if(await start())document.querySelector('[data-act=new]').disabled=false
@@ -711,5 +726,5 @@ if(navigator.locks)navigator.locks.request('bunko-editor-tab',{ifAvailable:true}
  await boot();await new Promise(()=>{})
 })
 else boot()
-if('serviceWorker' in navigator)navigator.serviceWorker.register('bunko-editor-sw.js',{scope:'./bunko-editor.html'}).catch(()=>toast('オフライン起動は利用できません'))
+if('serviceWorker' in navigator)navigator.serviceWorker.register('bunko-editor-sw.js',{scope:'./bunko-editor.html',updateViaCache:'none'}).catch(()=>toast('オフライン起動は利用できません'))
 
