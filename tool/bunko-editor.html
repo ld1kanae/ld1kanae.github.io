@@ -50,7 +50,7 @@
 </script>
 <link rel="manifest" href="bunko-editor/manifest.webmanifest?v=9">
 <link rel="icon" href="bunko-editor/book.svg">
-<link rel="stylesheet" href="bunko-editor/style.css?v=12">
+<link rel="stylesheet" href="bunko-editor/style.css?v=13">
 </head>
 <body>
 <section id="home">
@@ -66,6 +66,9 @@
 </details>
 <div class="row"><h1>本棚</h1><i></i><button data-act="journal">執筆記録</button><button data-act="restore">復元</button><button class="primary" data-act="new" data-icon="plus">本を作る</button></div>
 <div id="shelf"></div>
+<details id="trash" hidden><summary id="trashLabel">ゴミ箱</summary>
+<p>本と資料はゴミ箱に残り、同期先でも本棚から非表示になります。執筆記録は残ります。</p>
+<div id="trashList"></div></details>
 </main></section>
 <section id="desk" hidden>
 <div id="shade" data-act="menu"></div>
@@ -166,5 +169,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=12"></script>
+<script type="module" src="bunko-editor/app.js?v=13"></script>
 </body></html>

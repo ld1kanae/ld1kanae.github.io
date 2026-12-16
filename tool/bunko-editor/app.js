@@ -124,18 +124,47 @@ function mark(b,point){
  b.mark=point;b.markAt=Math.max(Date.now(),(b.markAt||0)+1);store(b);cloud.schedule(b,250);fb.schedule(b)
 }
 addEventListener('beforeunload',e=>{if(dirty()||pending||failures.size){e.preventDefault();e.returnValue=true}})
+async function moveToTrash(b,trashed){
+ const index=books.indexOf(b)
+ if(index<0||book){toast('本が更新されました。本棚を確認してください');return}
+ const updated={...b,clock:{...b.clock},trashed}
+ books[index]=updated
+ const done=save(updated)
+ shelf()
+ await done
+ if(!books.includes(updated))return
+ if(failures.has(b.id)){
+  if(!book){books[books.indexOf(updated)]=b;failures.delete(b.id);shelf()}
+  toast('保存できませんでした。本棚を確認してください')
+ }else toast(trashed?'ゴミ箱に移しました':'本棚に戻しました')
+}
+function confirmDelete(b){
+ choices('「'+b.name+'」をゴミ箱に移しますか？',[
+  ['キャンセル',()=>{}],
+  ['本・全話・資料をまとめて移す（同期先も対象）',()=>moveToTrash(b,true)]
+ ])
+}
 function shelf(){
  if(book&&!leave(shelf))return
  setMenu(false)
  if(!$('reader').hidden)closeRead()
  stash();desk.hidden=true;$('home').hidden=false;book=doc=null
  const s=$('shelf');s.replaceChildren()
- if(!books.length)s.innerHTML='<div class="empty">'+icon('book')+'<h2>最初の一冊を作りましょう</h2><p>「本を作る」からタイトルをつけて、執筆を始められます。</p></div>'
+ const trash=$('trashList');trash.replaceChildren()
+ const count=books.filter(b=>b.trashed).length
+ $('trash').hidden=!count
+ $('trashLabel').textContent='ゴミ箱（'+count+'冊）'
+ if(count===books.length)s.innerHTML='<div class="empty">'+icon('book')+'<h2>最初の一冊を作りましょう</h2><p>「本を作る」からタイトルをつけて、執筆を始められます。</p></div>'
  for(const b of [...books].sort((a,b)=>b.at-a.at)){
+  if(b.trashed){
+   const row=el('div','','row')
+   row.append(el('span',b.name),el('i'),btn('本棚に戻す',()=>moveToTrash(b,false)))
+   trash.append(row);continue
+  }
   const card=el('div','','card'),open=btn('',()=>enter(b)),row=el('div','','row')
   const list=story(b)
   open.append(el('small',new Date(b.at).toLocaleDateString('ja-JP')+' 更新'),el('h2',b.name),el('small',list.length+' 話　'+list.reduce((n,d)=>n+size(d.text),0).toLocaleString()+' 字'))
-  row.append(btn('一冊を読む',()=>{enter(b);read(b,null,mark)}),el('i'),btn('執筆する →',()=>enter(b)))
+  row.append(btn('削除',()=>confirmDelete(b),'deleteBook'),btn('一冊を読む',()=>{enter(b);read(b,null,mark)}),el('i'),btn('執筆する →',()=>enter(b)))
   card.append(open,row);s.append(card)
  }
 }
@@ -424,6 +453,7 @@ function fresh(raw){
  const b=makeBook(raw.name)
  if(Array.isArray(raw.writing))b.writing=raw.writing.slice()
  b.docs=raw.docs.map(d=>makeDoc(d.name,d.kind,d.text))
+ if(raw.trashed===true)b.trashed=true
  const i=raw.docs.findIndex(d=>d.id===raw.mark?.id)
  if(i>=0)b.mark={...raw.mark,id:b.docs[i].id}
  b.opts={...defaults,...raw.opts};b.dict=raw.dict||{}
@@ -697,6 +727,7 @@ $('files').onchange=async e=>{
 $('backupFile').onchange=async e=>{
  try{
   const b=fresh(JSON.parse(await e.target.files[0].text()))
+  delete b.trashed
   if(b.mark){b.markAt=Math.max(Date.now(),(b.markAt||0)+1)}
   books.push(b);save(b);enter(b)
  }catch{toast('バックアップを読み込めませんでした')}finally{e.target.value=''}
@@ -756,13 +787,19 @@ function receive(remote){
  }
  const stale=b.docs.filter(d=>!remote.docs.some(x=>x.id===d.id&&x.text===d.text)).map(d=>d.id)
  for(const key of stale)histories.delete(key)
+ if(book===b&&remote.trashed&&!$("reader").hidden)closeRead()
  books[books.indexOf(b)]=remote
  if(book===b){
+  if(remote.trashed){
+   if(modal.open)modal.close()
+   shelf();toast('別の端末でゴミ箱に移されました')
+  }else{
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
   if(modal.open&&!['端末間の同期','同期設定','Google Drive'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
   book=remote;select(d);if(reading)read(book,null,mark)
+  }
  }
  store(remote,null,stale);fb.schedule(remote)
  if(!book)shelf()
