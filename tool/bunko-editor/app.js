@@ -30,16 +30,42 @@ localStorage.setItem('bunko:device',device)
 const histories=new Map(),positions=new Map()
 let readerTarget=null,materialRendered=null
 function materialMode(){return doc&&doc.kind!=='story'?$('workspace').classList.contains('code-open')?'code':'preview':'edit'}
+// Short, deterministic URL aliases only; stored and synced UUIDs stay unchanged.
+const compactRouteId=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)?id.replace(/-/g,'').toLowerCase():id
+function shortRouteId(id,items){
+ const key=compactRouteId(id)
+ if(!/^[a-f0-9]{32}$/.test(key))return id
+ const others=items.filter(x=>x.id!==id).map(x=>compactRouteId(x.id))
+ for(let n=8;n<=key.length;n++)if(!others.some(other=>other.startsWith(key.slice(0,n))))return key.slice(0,n)
+ return id
+}
+function resolveRouteId(value,items){
+ if(!value)return null
+ const exact=items.find(x=>x.id===value)
+ if(exact)return exact
+ if(!/^[a-f0-9]{8,32}$/i.test(value))return null
+ const matches=items.filter(x=>compactRouteId(x.id).startsWith(value.toLowerCase()))
+ return matches.length===1?matches[0]:null
+}
+function setPageTitle(mode=materialMode(),target=doc){
+ document.title=book?'文庫本エディタ - 「'+book.name+'」'+(mode==='whole'?' 一冊プレビュー':target?' '+target.name:''):'文庫本エディタ'
+}
+function refreshPageTitle(){
+ const reading=!$('reader').hidden
+ const whole=reading&&$('reader').dataset.mode==='whole'
+ setPageTitle(whole?'whole':materialMode(),reading&&!whole?book?.docs.find(d=>d.id===readerTarget)||doc:doc)
+}
 function setRoute(mode=materialMode(),target=doc){
  const params=new URLSearchParams(location.search)
  for(const key of ['book','doc','view'])params.delete(key)
  if(book){
-  params.set('book',book.id)
-  if(target)params.set('doc',target.id)
+  params.set('book',shortRouteId(book.id,books))
+  if(target)params.set('doc',shortRouteId(target.id,book.docs))
   params.set('view',mode)
  }
  const search=params.toString(),url=location.pathname+(search?'?'+search:'')
  if(location.pathname+location.search!==url)window.history.replaceState(null,'',url)
+ setPageTitle(mode,target)
 }
 function read(b,d,savePoint){
  if(d&&d.kind!=='story'){
@@ -56,9 +82,11 @@ function closeRead(){
 }
 function restoreRoute(){
  const params=new URLSearchParams(location.search)
- const b=books.find(x=>x.id===params.get('book')&&!x.trashed)
- if(!b){shelf();return}
- const d=b.docs.find(x=>x.id===params.get('doc'))
+ const bookKey=params.get('book'),docKey=params.get('doc')
+ const b=resolveRouteId(bookKey,books)
+ if(!b||b.trashed){shelf();if(bookKey)toast('リンク先の本が見つかりません');return}
+ const d=resolveRouteId(docKey,b.docs)
+ if(docKey&&!d){shelf();toast('リンク先の話・資料が見つかりません');return}
  const mode=params.get('view')
  enter(b,d)
  if(mode==='whole')actions.whole()
@@ -385,7 +413,7 @@ function editTitle(button,d){
     item.textContent=name
     item.nextElementSibling.title=name+' の操作'
    }else lists()
-   save();refresh(d)
+   save();refresh(d);refreshPageTitle()
   }
   if(focus&&button.isConnected)button.focus({preventScroll:true})
  }
@@ -421,6 +449,7 @@ function lists(){
  editing?.(false);cancelTitleClick()
  titleEvents($('title'),doc,()=>manage(doc))
  $('bookName').textContent=book.name;$('title').textContent=doc.name
+ refreshPageTitle()
  $('lists').replaceChildren()
  for(const [k,label] of Object.entries(kinds)){
   const group=el('section'),head=el('div','','row'),docs=book.docs.filter(d=>d.kind===k)
