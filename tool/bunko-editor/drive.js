@@ -1,4 +1,4 @@
-// The access token lives only in this tab. Load Google sign-in on explicit request.
+// Keep access tokens in memory; restore a previously authorized Google session on startup.
 let token,expires,expiryTimer,clientScript,handlers,device,cycle,timer,poll,session=0
 const seen=new Map(),uploaded=new Map()
 const scope='https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file'
@@ -23,27 +23,50 @@ function checkID(id){
 }
 let attempt=0
 const authKey='bunko:oauth-request'
-export function authURL(id){
+const autoKey='bunko:drive-auto', hintKey='bunko:drive-email', autoAttemptKey='bunko:drive-auto-attempt'
+const owner=()=>localStorage.getItem('bunko:drive-owner')
+const hint=()=>localStorage.getItem(hintKey)||''
+export function autoEnabled(){return !!(clientID()&&owner()&&localStorage.getItem(autoKey)!=='off')}
+export function disableAuto(){localStorage.setItem(autoKey,'off')}
+export function authURL(id,automatic=false){
  checkID(id)
  const state=crypto.randomUUID()
- sessionStorage.setItem(authKey,JSON.stringify({id,state,at:Date.now()}))
+ sessionStorage.setItem(authKey,JSON.stringify({id,state,at:Date.now(),automatic}))
  ++attempt
- const query=new URLSearchParams({client_id:id,scope,state,response_type:'token',prompt:'select_account',redirect_uri:location.origin+location.pathname})
+ const same=id===clientID()&&owner()
+ const query=new URLSearchParams({client_id:id,scope,state,response_type:'token',prompt:automatic?'none':same&&hint()?'':'select_account',redirect_uri:location.origin+location.pathname})
+ if(same&&hint())query.set('login_hint',hint())
  return 'https://accounts.google.com/o/oauth2/v2/auth?'+query
 }
 export function redirectLogin(id){location.assign(authURL(id))}
+export function restoreOnOpen(){
+ if(!autoEnabled()||navigator.onLine===false)return false
+ // A failed silent attempt must not cause a redirect loop.
+ if(Date.now()-Number(sessionStorage.getItem(autoAttemptKey)||0)<600000)return false
+ try{
+  sessionStorage.setItem(autoAttemptKey,String(Date.now()))
+  location.replace(authURL(clientID(),true))
+  return true
+ }catch{
+  sessionStorage.removeItem(authKey)
+  return false
+ }
+}
 export function redirectResult(){
  const params=new URLSearchParams(location.hash.slice(1))
  if(!params.has('access_token')&&!params.has('error'))return null
  history.replaceState(null,'',location.pathname+location.search)
  const saved=JSON.parse(sessionStorage.getItem(authKey)||'null')
  sessionStorage.removeItem(authKey)
- return async()=>{
+ const resume=async()=>{
   if(!saved||!saved.state||params.get('state')!==saved.state||Date.now()-saved.at>600000)throw Error('認証を確認できません。もう一度接続してください')
-  return accept(saved.id,Object.fromEntries(params),++attempt)
+  if(saved.automatic&&!autoEnabled())return
+  return accept(saved.id,Object.fromEntries(params),++attempt,!!saved.automatic)
  }
+ resume.automatic=!!saved?.automatic
+ return resume
 }
-async function accept(id,r,seq){
+async function accept(id,r,seq,automatic=false){
  if(seq!==attempt)return
  if(r.error)throw Error('Google認証に失敗しました（'+r.error+'）')
  const granted=(r.scope||'').split(' ')
@@ -61,9 +84,13 @@ async function accept(id,r,seq){
  if(!user?.permissionId||!user.emailAddress)throw Error('接続先を確認できません')
  const bound=localStorage.getItem('bunko:drive-owner')
  if(bound&&bound!==user.permissionId)throw Error('この端末の本棚と同じGoogleアカウントを選択してください')
- if(!confirm(user.emailAddress+' のGoogle Driveと、接続してChatGPT連携・旧データの取り込みを利用しますか？'))throw Error('接続を中止しました')
+ if(automatic&&(!bound||id!==clientID()||!autoEnabled()))throw Error('Google Driveの再認証が必要です')
+ if((!bound||id!==clientID()||localStorage.getItem(autoKey)==='off')&&!confirm(user.emailAddress+' のGoogle Driveと、接続してChatGPT連携・旧データの取り込みを利用しますか？'))throw Error('接続を中止しました')
  localStorage.setItem('bunko:drive-owner',user.permissionId)
  localStorage.setItem('bunko:drive-client',id)
+ localStorage.setItem(hintKey,user.emailAddress)
+ localStorage.setItem(autoKey,'on')
+ sessionStorage.removeItem(autoAttemptKey)
  token=r.access_token;expires=Date.now()+Number(r.expires_in||3600)*1000-15000
  expiryTimer=setTimeout(()=>disconnect('Driveの再接続が必要です'),expires-Date.now())
  handlers.state('Drive接続済み')
@@ -80,7 +107,7 @@ export function login(id,progress){
   const timeout=setTimeout(()=>fail('Googleから応答がありません。再試行するか、このタブでログインしてください。'),90000)
   try{
    const login=window.google.accounts.oauth2.initTokenClient({
-    client_id:id,scope,include_granted_scopes:false,
+    client_id:id,scope,include_granted_scopes:false,...(id===clientID()&&owner()&&hint()?{login_hint:hint()}:{}),
     error_callback:e=>fail(({popup_failed_to_open:'認証画面を開けませんでした。このタブでのログインも利用できます。',popup_closed:'認証画面が閉じられました。'})[e.type]||'Googleログインを完了できませんでした'),
     callback:r=>{
      if(done||seq!==attempt)return
@@ -88,11 +115,12 @@ export function login(id,progress){
      accept(id,r,seq).then(resolve,reject)
     }
    })
-   login.requestAccessToken({prompt:'select_account'})
+   login.requestAccessToken({prompt:id===clientID()&&owner()&&hint()?'':'select_account'})
   }catch(e){fail(e.message)}
  })
 }
 export function disconnect(reason=''){
+ if(!reason)disableAuto()
  attempt++;session++;clearInterval(poll);clearTimeout(timer);clearTimeout(expiryTimer)
  token=null;expires=0;cycle=null;seen.clear();uploaded.clear();handlers.state(reason)
 }
