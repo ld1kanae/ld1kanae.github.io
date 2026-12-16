@@ -30,6 +30,8 @@ function activateOriginal(event){
 }
 let renderEpoch=0, loadEpoch=0, controller=null, idleTimer, saveTimer, searchTimer, toastTimer;
 let blocks=[], chapters=[], searchMatches=[], shown=0,jumpMode='chapter';
+let librarySearchKey=null,libraryScroll=0;
+const searchKey=()=>JSON.stringify([libraryMode,$('query').value.trim(),searchOrder]);
 let recent=storage.get('recent',[]), scaleIdx=storage.get('scale',3);
 const savedFavorites=storage.get('favorites',[]);
 let favorites=Array.isArray(savedFavorites)?[...new Set(savedFavorites.filter(Number.isSafeInteger))]:[],libraryMode='all',searchOrder='kana';
@@ -100,10 +102,14 @@ async function getCatalog(){
 async function showLibrary(){
   savePos();loadEpoch++;renderEpoch++;controller?.abort();storage.set('lastView','home');const url=new URL(location.href);url.searchParams.delete('work');history.replaceState({},'',url);
   wake();if(!library.open)library.showModal();if($('toast').classList.contains('show'))library.append($('toast'));$('closeLibrary').hidden=!active;
-  try{await getCatalog();runSearch();}catch(error){$('searchStatus').textContent=error.message;$('results').replaceChildren();const b=document.createElement('button');b.className='btn';b.textContent='再読み込み';b.onclick=showLibrary;$('results').append(b);}
+  try{await getCatalog();if(library.open)runSearch({restore:true});}catch(error){$('searchStatus').textContent=error.message;$('results').replaceChildren();const b=document.createElement('button');b.className='btn';b.textContent='再読み込み';b.onclick=showLibrary;$('results').append(b);}
 }
-function runSearch(){
+function runSearch({restore=false}={}){
   if(!catalog)return;
+  const key=searchKey(),same=key===librarySearchKey;
+  const limit=same?Math.max(40,shown):40;
+  const scroll=same?(restore?libraryScroll:library.scrollTop):0;
+  librarySearchKey=key;
   const q=$('query').value.trim();
   const favoriteOnly=libraryMode==='favorites',ranking=libraryMode==='ranking';
   const scope=favoriteOnly?favorites.map(id=>catalog.books.find(b=>b.id===id)).filter(Boolean):ranking?(q?searchableBooks(catalog.books):rankedBooks(catalog.books)):catalog.books;
@@ -116,12 +122,13 @@ function runSearch(){
     searchMatches=[...recent.map(x=>catalog.books.find(b=>b.id===x.id)).filter(Boolean),...catalog.books.filter(b=>!recentIds.has(b.id))];
     $('searchStatus').textContent='作品一覧 · '+catalog.books.length.toLocaleString()+'作品';
   }
-  shown=0;$('results').replaceChildren();appendResults();
+  shown=0;$('results').replaceChildren();appendResults(limit);
+  library.scrollTop=scroll;libraryScroll=library.scrollTop;
   if(!searchMatches.length)$('searchStatus').textContent=favoriteOnly&&!q?'お気に入りはまだありません。作品の星アイコンから登録できます。':'該当する作品がありません。作品名・作家名で検索できます。';
 }
-function appendResults(){
+function appendResults(limit=40){
   const frag=document.createDocumentFragment();
-  for(const book of searchMatches.slice(shown,shown+40)){
+  for(const book of searchMatches.slice(shown,shown+limit)){
     const b=document.createElement(book.external?'a':'button');b.className='book-row';b.dataset.book=book.id;if(book.external){b.href=book.card;b.target='_blank';b.rel='noopener';}
     const rank=rankingById.get(book.id),showRank=libraryMode==='ranking'||($('query').value.trim()&&searchOrder==='ranking');
     if(showRank&&rank){const number=document.createElement('span');number.className='rank-number';number.textContent=rank.rank+'位';b.append(number);}
@@ -137,7 +144,7 @@ function appendResults(){
     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',starPath);icon.append(path);favorite.append(icon);updateFavoriteButton(favorite,book);favorite.onclick=()=>toggleFavorite(book);
     item.append(b);if(!book.external)item.append(favorite);frag.append(item);
   }
-  shown+=40;$('results').append(frag);$('moreResults').hidden=shown>=searchMatches.length;
+  shown=Math.min(shown+limit,searchMatches.length);$('results').append(frag);$('moreResults').hidden=shown>=searchMatches.length;
 }
 function navigate(id){if(String(id)===new URLSearchParams(location.search).get('work')){openBook(id);return;}history.pushState({},'',`?work=${id}`);openBook(id);}
 
@@ -173,6 +180,7 @@ async function applyEnhancement(converted,epoch,bookId){
 }
 async function openBook(id,{refresh=false}={}){
   const epoch=++loadEpoch;++renderEpoch;savePos();ready=false;stopGlide();controller?.abort();controller=new AbortController();const requestController=controller;
+  if(library.open)libraryScroll=library.scrollTop;
   if(library.contains(document.activeElement))document.activeElement.blur();
   library.close();viewportLayout.sync();$('info').close();$('original').close();state('本文を準備しています…');wake();
   let restoringCache=false,enhanced=null;
@@ -305,11 +313,11 @@ function showInfo(){
 }
 
 $('libraryBtn').onclick=showLibrary;$('startBtn').onclick=showLibrary;
-$('closeLibrary').onclick=()=>{if(active){rememberReader(active.id);library.close();}};library.addEventListener('cancel',e=>{if(!active)e.preventDefault();else rememberReader(active.id);});
+$('closeLibrary').onclick=()=>{if(active){libraryScroll=library.scrollTop;rememberReader(active.id);library.close();}};library.addEventListener('cancel',e=>{if(!active)e.preventDefault();else{libraryScroll=library.scrollTop;rememberReader(active.id);}});
 $('searchForm').onsubmit=e=>{e.preventDefault();clearTimeout(searchTimer);runSearch();};
 $('query').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runSearch,120);};
 for(const b of document.querySelectorAll('[data-query]'))b.onclick=()=>{$('query').value=b.dataset.query;runSearch();};
-$('moreResults').onclick=appendResults;
+$('moreResults').onclick=()=>appendResults();
 $('zoomOut').onclick=()=>{if(scaleIdx>0){scaleIdx--;applyScale();}};$('zoomIn').onclick=()=>{if(scaleIdx<scales.length-1){scaleIdx++;applyScale();}};
 $('infoBtn').onclick=showInfo;$('closeOriginal').onclick=()=>$('original').close();$('closeInfo').onclick=()=>$('info').close();
 $('settingsBtn').onclick=()=>{$('savedDataMessage').textContent='お気に入り '+storage.get('favorites',[]).length+'件・栞 '+Object.entries(exportPersonal().values).filter(([k])=>k.startsWith('bookmarks:')).reduce((n,[,v])=>n+v.length,0)+'件';$('settings').showModal();wake();};$('closeSettings').onclick=()=>$('settings').close();
