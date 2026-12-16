@@ -82,7 +82,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=19">
+<link rel="stylesheet" href="bunko-editor/style.css?v=20">
 </head>
 <body>
 <section id="home">
@@ -118,9 +118,9 @@
   <button id="menuToggle" aria-controls="drawer" aria-expanded="false" data-act="menu" data-icon="menu" title="メニュー"></button>
   <h1><em>文庫本</em>エディタ</h1>
   <button id="title" title="ダブルクリックで名前を変更"></button>
-  <small id="status"></small>
+  <small id="status" role="status" aria-live="polite"></small>
   <div class="header-actions">
-<button id="editorSync" data-act="syncNow" title="今すぐFirebase同期" aria-label="今すぐFirebase同期" aria-busy="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg></button>
+<button id="editorSync" disabled data-act="syncNow" title="今すぐFirebase同期" aria-label="今すぐFirebase同期" aria-busy="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg></button>
 <button data-act="save" class="btn primary" title="保存（Ctrl / ⌘ + S）">保存</button>
 <button data-act="undo" data-icon="undo" title="元に戻す"></button>
 <button data-act="redo" data-icon="redo" title="やり直す"></button>
@@ -196,7 +196,7 @@
   </div>
 </div>
 
-<footer id="mobileBar"><small id="count"></small><small id="mobileStatus"></small><i></i><button class="copy-icon" data-act="copy" title="全文コピー" aria-label="全文コピー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><button data-act="format">変換</button><button data-act="options" title="変換設定" data-icon="settings"></button></footer>
+<footer id="mobileBar"><small id="count"></small><small id="mobileStatus" role="status" aria-live="polite"></small><i></i><button class="copy-icon" data-act="copy" title="全文コピー" aria-label="全文コピー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><button data-act="format">変換</button><button data-act="options" title="変換設定" data-icon="settings"></button></footer>
 </article>
 <section id="reader" hidden>
 <header><button data-act="closeRead" data-icon="left">戻る</button><select id="toc" aria-label="目次"></select><i></i><button type="button" class="mobile-theme" data-theme-toggle title="ダークモードに切り替え" aria-label="ダークモードに切り替え" aria-pressed="false"><svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 14.1A9 9 0 0 1 9.9 3.3 9 9 0 1 0 20.7 14.1Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button data-act="ruby">ルビ</button><div id="readingZoom" class="zoom" role="group" aria-label="読書文字サイズ"><button data-act="smaller" aria-label="文字を小さく">−</button><span id="zoomVal" aria-live="polite">100%</span><button data-act="larger" aria-label="文字を大きく">＋</button></div></header>
@@ -224,5 +224,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=26"></script>
+<script type="module" src="bunko-editor/app.js?v=27"></script>
 </body></html>
