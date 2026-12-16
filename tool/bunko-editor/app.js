@@ -179,9 +179,13 @@ function enter(b){
  select(b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
  status(b,savedLabel(b))
 }
-function select(d){
- if(doc&&doc===d&&dirty()){setMenu(false);return}
- if(doc&&!leave(()=>select(d)))return
+function select(d,showPlot=true){
+ if(doc&&doc===d&&dirty()){
+  setMenu(false)
+  if(showPlot&&d.kind==='plot'&&working.trim())read(book,viewDoc(d),mark)
+  return
+ }
+ if(doc&&!leave(()=>select(d,showPlot)))return
  stash();doc=d;setMenu(false)
  if(!$('reader').hidden)closeRead()
  before=null
@@ -191,6 +195,7 @@ function select(d){
  const [a,b,y]=positions.get(d.id)||[0,0,0]
  draft.setSelectionRange(a,b);draft.scrollTop=y
  lists();stats();out.scrollTop=out.scrollLeft=0
+ if(showPlot&&d.kind==='plot'&&d.text.trim())read(book,viewDoc(d),mark)
 }
 // Adapted from bunko-formatter.html: preview only, until 変換 is pressed.
 const inp=draft,out=$('outputArea'),optionBar=$('optionBar')
@@ -369,6 +374,11 @@ function lists(){
  }
  $('workspace').classList.toggle('material',doc.kind!=='story')
  $('sourceLabel').textContent=doc.kind==='story'?'原文':kinds[doc.kind]
+ for(const button of document.querySelectorAll('#workspace [data-act="preview"]')){
+  const label=doc.kind==='plot'?'図を見る':'プレビュー'
+  const icon=button.querySelector('svg')
+  button.replaceChildren(...(icon?[icon,document.createTextNode(label)]:[document.createTextNode(label)]))
+ }
  $('mobileBar').querySelector('[data-act=format]').hidden=doc.kind!=='story'
  updateBar()
 }
@@ -699,7 +709,11 @@ async function receiveChatgpt(b){
    else b.chatgptReceived=oldReceipts
    return
   }
-  if(book===b)lists()
+  if(book===b){
+   const plot=added.find(d=>d.kind==='plot')
+   if(plot&&!dirty()&&!saving&&!composing)select(plot)
+   else lists()
+  }
   toast(added.length+' 件を取り込みました'+warning)
  }catch(e){report(e)}finally{receivingChatgpt=false}
 }
@@ -849,9 +863,10 @@ function receive(remote){
   }else{
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
+  const viewingPlot=!$('reader').hidden&&$('reader').dataset.mode==='single'&&doc.kind==='plot'
   if(modal.open&&!['端末間の同期','同期設定','Google Drive'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
-  book=remote;select(d);if(reading)read(book,null,mark)
+  book=remote;select(d,viewingPlot);if(reading)read(book,null,mark)
   }
  }
  store(remote,null,stale);fb.schedule(remote)
