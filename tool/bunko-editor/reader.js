@@ -122,7 +122,13 @@ function markdown(d){
 }
 function flowchart(md,source){
  const labels=new Map(),edges=[]
- const lines=source.trim().split(/\n|;/).map(s=>s.trim()).filter(Boolean)
+ // Split statements only outside node labels, which may contain line breaks.
+ const lines=source.trim().split(/(\[[^\]]*\])/).reduce((parts,chunk,i)=>{
+  if(i%2){parts[parts.length-1]+=chunk;return parts}
+  const segments=chunk.split(/\n|;/)
+  parts[parts.length-1]+=segments.shift()
+  return parts.concat(segments)
+ },['']).map(s=>s.trim()).filter(Boolean)
  if(!/^(flowchart|graph) (TD|TB|LR)$/.test(lines.shift()))return false
  for(const line of lines){
   let last
@@ -141,22 +147,28 @@ function flowchart(md,source){
  const rows=[],nodes=new Map()
  for(const [key,d] of depths)(rows[d]??=[]).push(key)
  const width=240*Math.max(...rows.map(r=>r.length))
+ const labelLines=new Map([...labels].map(([k,v])=>[k,v.split(/\r?\n|<br\s*\/?>/i)]))
+ const halfHeight=Math.max(22,...[...labelLines.values()].map(lines=>lines.length*9+9))
+ const rowHeight=2*halfHeight+52
  function svg(tag,attrs,parent){
   const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
   for(const k in attrs)el.setAttribute(k,attrs[k])
   parent.append(el);return el
  }
- const root=svg('svg',{viewBox:'0 0 '+width+' '+rows.length*96},md)
+ const root=svg('svg',{viewBox:'0 0 '+width+' '+rows.length*rowHeight},md)
  root.style.maxWidth=width+'px'
- rows.forEach((r,i)=>r.forEach((k,j)=>nodes.set(k,[(j+.5)*width/r.length,i*96+30])))
+ rows.forEach((r,i)=>r.forEach((k,j)=>nodes.set(k,[(j+.5)*width/r.length,i*rowHeight+halfHeight+8])))
  for(const [a,b] of edges){
   const [x,y]=nodes.get(a),[u,v]=nodes.get(b)
-  svg('path',{d:'M'+x+' '+(y+22)+' L'+u+' '+(v-24)+' m-5 -7 l5 7 5 -7',stroke:'#427d86',fill:'none'},root)
+  svg('path',{d:'M'+x+' '+(y+halfHeight)+' L'+u+' '+(v-halfHeight-2)+' m-5 -7 l5 7 5 -7',stroke:'#427d86',fill:'none'},root)
  }
  for(const [k,[x,y]] of nodes){
-  svg('rect',{x:x-111,y:y-22,width:222,height:44,rx:8,fill:'#f7f7f8',stroke:'#427d86'},root)
-  const t=svg('text',{x,y:y+5,'text-anchor':'middle'},root);t.textContent=labels.get(k)
-  if(t.getComputedTextLength()>210){t.setAttribute('textLength',210);t.setAttribute('lengthAdjust','spacingAndGlyphs')}
+  svg('rect',{x:x-111,y:y-halfHeight,width:222,height:2*halfHeight,rx:8,fill:'#f7f7f8',stroke:'#427d86'},root)
+  const lines=labelLines.get(k)
+  lines.forEach((line,i)=>{
+   const t=svg('text',{x,y:y+5+(i-(lines.length-1)/2)*18,'text-anchor':'middle'},root);t.textContent=line
+   if(t.getComputedTextLength()>210){t.setAttribute('textLength',210);t.setAttribute('lengthAdjust','spacingAndGlyphs')}
+  })
  }
  return true
 }
