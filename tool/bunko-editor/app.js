@@ -1,3 +1,4 @@
+import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js'
 import * as drive from './drive.js?v=11'
 import {compare,valid} from './versions.js'
@@ -73,10 +74,11 @@ async function manualSave(){
  saving=true
  status(b,'保存中…')
  const prior=d.text
+ const rollback=recordWriting(b,d,size(working)-size(prior))
  d.text=working
  await save(b,{id:d.id,text:d.text,history})
  saving=false
- if(failures.has(b.id))d.text=prior
+ if(failures.has(b.id)){d.text=prior;rollback()}
  status(b,savedLabel(b))
  if(!failures.has(b.id))toast('端末に保存しました')
  drain()
@@ -113,7 +115,9 @@ async function store(b,edit,removed){
 function save(b=book,edit,removed){
  b.at=Date.now();b.rev=uid()
  b.clock??={};b.clock[device]=(b.clock[device]||0)+1
- const done=store(b,edit,removed);cloud.schedule(b);fb.schedule(b);return done
+ return store(b,edit,removed).then(()=>{
+  if(!failures.has(b.id)&&books.includes(b)){cloud.schedule(b);fb.schedule(b)}
+ })
 }
 function mark(b,point){
  if(JSON.stringify(point)===JSON.stringify(b.mark))return
@@ -418,6 +422,7 @@ function fresh(raw){
  if(typeof raw.name!=='string'||!Array.isArray(raw.docs)||!story(raw).length||
  raw.docs.some(d=>typeof d.name!=='string'||typeof d.text!=='string'||!Object.hasOwn(kinds,d.kind)))throw Error('本の形式が違います')
  const b=makeBook(raw.name)
+ if(Array.isArray(raw.writing))b.writing=raw.writing.slice()
  b.docs=raw.docs.map(d=>makeDoc(d.name,d.kind,d.text))
  const i=raw.docs.findIndex(d=>d.id===raw.mark?.id)
  if(i>=0)b.mark={...raw.mark,id:b.docs[i].id}
@@ -642,6 +647,7 @@ function sendDialog(){
  choices('ChatGPT 連携',actions)
 }
 const actions={
+ journal:()=>journal(books),
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
  save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,
  menu:()=>setMenu(!desk.classList.contains('open')),
@@ -665,6 +671,7 @@ const actions={
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(viewBook()))
 }
 document.addEventListener('keydown',e=>{
+ if($('journal').open)return
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&doc&&!modal.open){
   e.preventDefault();if(!e.isComposing)manualSave();return
  }

@@ -50,7 +50,7 @@
 </script>
 <link rel="manifest" href="bunko-editor/manifest.webmanifest?v=9">
 <link rel="icon" href="bunko-editor/book.svg">
-<link rel="stylesheet" href="bunko-editor/style.css?v=10">
+<link rel="stylesheet" href="bunko-editor/style.css?v=12">
 </head>
 <body>
 <section id="home">
@@ -64,7 +64,7 @@
 <p>Chrome からインストール準備完了の通知が届くと、ここにインストールボタンが表示されます。</p>
 <p id="installCheck" role="status">起動設定を確認中…</p>
 </details>
-<div class="row"><h1>本棚</h1><i></i><button data-act="restore">復元</button><button class="primary" data-act="new" data-icon="plus">本を作る</button></div>
+<div class="row"><h1>本棚</h1><i></i><button data-act="journal">執筆記録</button><button data-act="restore">復元</button><button class="primary" data-act="new" data-icon="plus">本を作る</button></div>
 <div id="shelf"></div>
 </main></section>
 <section id="desk" hidden>
@@ -75,7 +75,7 @@
 <button data-act="whole" data-icon="book" class="wide">一冊まとめてプレビュー</button>
 <div id="lists"></div>
 <button data-act="import" data-icon="plus">資料を読み込む</button>
-<hr><button data-act="copyBook">一冊コピー</button><button data-act="cloud">同期設定</button>
+<hr><button data-act="journal">執筆記録</button><button data-act="copyBook">一冊コピー</button><button data-act="cloud">同期設定</button>
 </aside>
 <!-- 執筆画面は bunko-formatter.html をベースに拡張 -->
 <article id="workspace">
@@ -147,11 +147,24 @@
 <footer><small id="progress"></small><button data-act="next" title="次へ">«</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="読む位置"><button data-act="prev" title="前へ">»</button><button data-act="first" title="最初に戻る">↦</button></footer>
 </section>
 </section>
+<dialog id="journal" aria-labelledby="journalTitle">
+<header><button class="back" aria-label="戻る" data-icon="left"></button><b id="journalTitle">執筆記録</b></header>
+<div class="diary">
+<div class="row"><strong>執筆文字数の推移</strong><i></i><select aria-label="集計期間"><option value="7">過去7日間</option><option value="30">過去30日間</option><option value="year">今年</option></select></div>
+<div class="plot"><div class="axis"></div><div class="timeline"><div class="bars"></div></div></div>
+<output aria-live="polite"></output>
+<section><div class="date"></div>
+<svg viewBox="0 0 54 26" aria-hidden="true"><path fill="currentColor" d="M15 18C14 2 45-4 47 11Q49 22 29 22H15ZM2 7l6 3 6-4 2 10Q11 26 2 17Z"/><path d="M45 9Q60 24 28 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+<div class="metric">今日の文字数<i></i><strong class="today"></strong>字</div>
+<div class="metric"><span class="period"></span><i></i><strong class="total"></strong>字</div>
+</section>
+<p>本棚全体で、本文を手動保存するたびに前回より増えた字数を合計します。改行と資料は含みません。削除しても記録は減りません。</p>
+</div></dialog>
 <dialog id="modal"><header><b id="caption"></b><i></i><button data-act="cancel" title="閉じる">✕</button></header><div id="content"></div></dialog>
 <template id="settings"><div class="stack"><label>ルビ辞書（1行に「漢字 読み」）<textarea id="dict" rows="4"></textarea></label>
 <button data-act="saveSettings" class="primary">設定を保存</button></div></template>
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=11"></script>
+<script type="module" src="bunko-editor/app.js?v=12"></script>
 </body></html>
