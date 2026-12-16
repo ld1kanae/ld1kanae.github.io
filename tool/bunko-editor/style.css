@@ -324,3 +324,16 @@ footer button{font-size:13px}
  #workspace.material.code-open #paper .writingZoom{display:none}
  #workspace.material.code-open #inputArea{padding:16px 12px 40px;font-size:14px}
 }
+
+/* Match the typography of aozora_viewer for manuscript text. */
+body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-width:640px){:root{--fsz:16px;--pad-b:26px;--pad-i:30px}}
+#workspace:not(.material) #inputArea,#workspace .output-area,#pages{
+ font-family:var(--font-body);font-weight:400;font-size:var(--fsz);line-height:1.8;letter-spacing:normal;
+ font-synthesis:none;
+}
+#workspace .output-area.tategaki,#pages{text-orientation:mixed;line-break:strict;word-break:normal}
+#pages{--reader-size:var(--fsz);padding:var(--pad-b) var(--pad-i)}
+#pages :is(h1,h2){font-weight:400}
+#pages h2{letter-spacing:.08em}
+#workspace .output-area ruby rt,#pages rt{font-size:.5em;color:#8a8a95;font-weight:400;letter-spacing:0}
