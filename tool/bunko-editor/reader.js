@@ -117,8 +117,7 @@ function inlineMarkdown(parent,text){
  }
  if(last<text.length)parent.append(document.createTextNode(text.slice(last)))
 }
-function markdown(d){
- const md=$('md')
+export function renderMarkdown(d,md=$('md')){
  md.replaceChildren()
  const source=d.text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')
  const lines=source.split('\n')
@@ -226,7 +225,7 @@ export function read(b,d,save){
  wake();$('readingZoom').hidden=!!note
  toc.hidden=!!note
  for(const el of document.querySelectorAll('#reader footer,#reader [data-act=ruby],#reader [data-act=smaller],#reader [data-act=larger]'))el.hidden=!!note
- if(note){items=[];return markdown(d)}
+ if(note){items=[];return renderMarkdown(d)}
  items=d?[d]:b.docs.filter(x=>x.kind==='story')
  draw(items,whole?b.mark:null)
 }
