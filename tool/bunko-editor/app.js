@@ -46,6 +46,7 @@ function read(b,d,savePoint){
   const target=b.docs.find(x=>x.id===d.id)
   if(target&&b===book){select(target);return}
  }
+ closeFind()
  renderReader(b,d,savePoint)
  readerTarget=d?.id||null
  setRoute(d?'preview':'whole',d||doc)
@@ -184,6 +185,7 @@ function confirmDelete(b){
 }
 function shelf(){
  if(book&&!leave(shelf))return
+ closeFind()
  setMenu(false)
  if(!$('reader').hidden)closeRead()
  stash();desk.hidden=true;$('home').hidden=false;book=doc=null
@@ -223,6 +225,7 @@ function select(d){
   return
  }
  if(doc&&!leave(()=>select(d)))return
+ closeFind()
  stash();doc=d;setMenu(false)
  if(!$('reader').hidden)closeRead()
  setCode(false,false)
@@ -484,7 +487,7 @@ function record(state){
  history.redo=[];changed()
 }
 function changed(){
- working=draft.value;stats();refresh(doc);status(book,savedLabel(book))
+ working=draft.value;stats();refresh(doc);status(book,savedLabel(book));updateFind()
  if(!dirty())queueMicrotask(drain)
  clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,300)
 }
@@ -508,6 +511,103 @@ draft.onkeydown=e=>{
   e.preventDefault();travel(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo')
  }
 }
+
+// Literal search in the current chapter, including unsaved edits.
+const findPanel=$('findPanel'),findQuery=$('findQuery'),replaceQuery=$('replaceQuery')
+let findIndex=-1,findHits=[]
+function matchPositions(text,query){
+ const hits=[]
+ if(!query)return hits
+ for(let pos=0;(pos=text.indexOf(query,pos))!==-1;pos+=query.length)hits.push(pos)
+ return hits
+}
+function updateFind(anchor=draft.selectionStart){
+ if(findPanel.hidden)return
+ findHits=matchPositions(working,findQuery.value)
+ const exact=findHits.indexOf(anchor)
+ findIndex=exact>=0?exact:findHits.findIndex(p=>p>=anchor)
+ if(findIndex<0&&findHits.length)findIndex=0
+ paintFind()
+}
+function paintFind(){
+ const n=findHits.length
+ $('findCount').textContent=!findQuery.value?'検索語を入力':n?(findIndex+1)+' / '+n+' 件':'0 件'
+ for(const id of ['findPrev','findNext','replaceOne','replaceAll'])$(id).disabled=!n
+}
+function scrollToFind(start,end){
+ // Mirror the textarea's wrapping to locate the selected text without changing it.
+ const style=getComputedStyle(draft),mirror=document.createElement('div')
+ Object.assign(mirror.style,{position:'fixed',left:'-100000px',top:'0',visibility:'hidden',pointerEvents:'none',
+  width:draft.clientWidth+'px',height:'auto',boxSizing:'border-box',whiteSpace:'pre-wrap',overflowWrap:'break-word',overflow:'hidden'})
+ for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','fontStretch','lineHeight','letterSpacing','wordSpacing','tabSize','paddingTop','paddingRight','paddingBottom','paddingLeft','wordBreak','lineBreak','textIndent','textAlign'])mirror.style[key]=style[key]
+ mirror.append(document.createTextNode(working.slice(0,start)))
+ const marker=document.createElement('span');marker.textContent=working.slice(start,end)||'\u200b'
+ mirror.append(marker,document.createTextNode(working.slice(end)||'\u200b'))
+ document.body.append(mirror)
+ const bounds=marker.getBoundingClientRect(),base=mirror.getBoundingClientRect(),top=bounds.top-base.top,bottom=bounds.bottom-base.top
+ mirror.remove()
+ if(top<draft.scrollTop||bottom>draft.scrollTop+draft.clientHeight)draft.scrollTop=Math.max(0,top-draft.clientHeight*.35)
+}
+function showFind(index,focus=false){
+ if(!findHits.length)return
+ findIndex=(index+findHits.length)%findHits.length
+ const start=findHits[findIndex],end=start+findQuery.value.length
+ if(focus)draft.focus({preventScroll:true})
+ draft.setSelectionRange(start,end)
+ scrollToFind(start,end)
+ paintFind()
+}
+function openFind(){
+ if(!doc||doc.kind!=='story'||modal.open)return
+ if(!$('reader').hidden)closeRead()
+ setMenu(false)
+ const selected=draft.value.slice(draft.selectionStart,draft.selectionEnd)
+ if(findPanel.hidden&&selected&&!selected.includes('\n'))findQuery.value=selected
+ findPanel.hidden=false
+ updateFind()
+ if(findHits.length)showFind(findIndex)
+ findQuery.focus();findQuery.select()
+}
+function closeFind(focus=false){
+ if(findPanel.hidden)return
+ findPanel.hidden=true;findHits=[];findIndex=-1
+ if(focus&&doc?.kind==='story')draft.focus({preventScroll:true})
+}
+function stepFind(step){
+ if(!findHits.length)return
+ showFind(findIndex+step,true)
+}
+function replaceFound(all=false){
+ if(!doc||doc.kind!=='story'||composing||saving||findPanel.hidden)return
+ const query=findQuery.value,replacement=replaceQuery.value
+ const hits=matchPositions(working,query)
+ if(!hits.length){updateFind();return}
+ if(query===replacement){toast('検索語と置換後の文字が同じです');return}
+ const state=snap()
+ if(all){
+  // Split/join is literal; 'async function copy(text){' and '$1' must not expand.
+  draft.value=working.split(query).join(replacement)
+  draft.setSelectionRange(Math.min(state[1],draft.value.length),Math.min(state[1],draft.value.length))
+  draft.scrollTop=state[3];record(state);updateFind()
+  toast(hits.length+' 件を置換しました')
+ }else{
+  const previous=findHits[findIndex],start=hits.includes(previous)?previous:hits.find(p=>p>=draft.selectionStart)??hits[0]
+  draft.value=working.slice(0,start)+replacement+working.slice(start+query.length)
+  const end=start+replacement.length
+  draft.setSelectionRange(end,end);draft.scrollTop=state[3]
+  record(state);updateFind(end)
+  if(findHits.length)showFind(findIndex,true)
+  else draft.focus({preventScroll:true})
+  toast('1 件を置換しました')
+ }
+}
+findQuery.oninput=()=>{updateFind();if(findHits.length)showFind(findIndex)}
+findQuery.onkeydown=e=>{
+ if(e.isComposing)return
+ if(e.key==='Enter'){e.preventDefault();stepFind(e.shiftKey?-1:1)}
+}
+replaceQuery.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();replaceFound()}}
+
 async function copy(text){
  try{await navigator.clipboard.writeText(text);toast('コピーしました');return true}
  catch{dialog('手動でコピー','<textarea rows="9" readonly></textarea>');const t=content.firstChild;t.value=text;t.select();return false}
@@ -811,6 +911,7 @@ const actions={
  journal:()=>journal(books),
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
  save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,
+ find:openFind,findClose:()=>closeFind(true),findPrev:()=>stepFind(-1),findNext:()=>stepFind(1),replaceOne:()=>replaceFound(),replaceAll:()=>replaceFound(true),
  code:()=>{if(doc&&doc.kind!=='story')setCode(!$('workspace').classList.contains('code-open'))},
  menu:()=>setMenu(!desk.classList.contains('open')),
  renameBook:()=>ask('書名を変更',book.name,name=>{book.name=name;save();lists()}),
@@ -827,13 +928,19 @@ const actions={
   try{projectURL()}catch{book.project=old;return alert('https://chatgpt.com/ で始まるURLを指定してください')}
   book.prompt=$('request').value;save();modal.close()
  },
- more:()=>choices('メニュー',[['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
+ more:()=>choices('メニュー',[...(doc.kind==='story'?[['検索・置換',openFind]]:[]),['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
  whole:()=>{setMenu(false);read(viewBook(),null,(_,point)=>mark(book,dirty()&&point?.id===doc.id?{...point,context:''}:point))},preview:()=>{if(doc.kind==='story')read(book,{...doc,text:convert(working,book.opts)},mark);else setCode(false)},closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(viewBook()))
 }
 document.addEventListener('keydown',e=>{
  if($('journal').open)return
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='f'&&doc?.kind==='story'&&!modal.open&&!e.isComposing){
+  e.preventDefault();openFind();return
+ }
+ if(e.key==='Escape'&&!modal.open&&!findPanel.hidden&&!e.isComposing){
+  e.preventDefault();closeFind(true);return
+ }
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&doc&&!modal.open){
   e.preventDefault();if(!e.isComposing)manualSave();return
  }
