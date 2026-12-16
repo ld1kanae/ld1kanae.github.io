@@ -1,6 +1,6 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js'
-import * as drive from './drive.js?v=12'
+import * as drive from './drive.js?v=13'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -524,6 +524,7 @@ function driveDialog(){
  if(drive.driveReady()){
   panel.append(btn('旧データを取り込む',async()=>{try{const n=await drive.importBooks();state.textContent=n+' 件を確認しました';fb.sync()}catch(e){state.textContent=e.message}},'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();driveDialog()}))
  }else{
+  if(drive.autoEnabled())panel.append(btn('自動再接続を停止',()=>{drive.disconnect();driveDialog()}))
   const input=el('input')
   input.placeholder='OAuth クライアントID';input.value=drive.clientID()
   const prepare=btn('Googleログインを準備',async()=>{
@@ -875,9 +876,13 @@ async function start(){
  drive.init(device,{books:()=>books,state:driveStatus,receive})
  if(resumeLogin){
   driveState='Driveの接続先を確認中…'
-  driveDialog()
-  resumeLogin().then(driveDialog).catch(e=>{driveState=e.message;driveDialog()})
- }
+  if(resumeLogin.automatic){
+   resumeLogin().catch(()=>driveStatus('Google Driveの自動再接続ができませんでした。必要なときに再認証してください。'))
+  }else{
+   driveDialog()
+   resumeLogin().then(driveDialog).catch(e=>{driveState=e.message;driveDialog()})
+  }
+ }else drive.restoreOnOpen()
  syncState()
  return true
 }
