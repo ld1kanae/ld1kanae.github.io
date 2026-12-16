@@ -704,19 +704,6 @@ if(window.visualViewport){
  draft.addEventListener('focus',fit)
  draft.addEventListener('blur',()=>requestAnimationFrame(fit))
 }
-const install=$('install'),installHelp=$('installHelp')
-let installEvent
-install.hidden=matchMedia('(display-mode: standalone)').matches||!/Android/i.test(navigator.userAgent)
-window.addEventListener('beforeinstallprompt',e=>{
- e.preventDefault();installEvent=e;install.hidden=false;installHelp.hidden=true
-})
-install.onclick=async()=>{
- if(!installEvent){installHelp.hidden=false;return}
- const event=installEvent;installEvent=null
- try{await event.prompt();if((await event.userChoice).outcome==='accepted')install.hidden=true}
- catch{installHelp.hidden=false}
-}
-window.addEventListener('appinstalled',()=>{install.hidden=installHelp.hidden=true})
 document.querySelector('[data-act=new]').disabled=true
 async function boot(){
  if(await start())document.querySelector('[data-act=new]').disabled=false
@@ -726,5 +713,22 @@ if(navigator.locks)navigator.locks.request('bunko-editor-tab',{ifAvailable:true}
  await boot();await new Promise(()=>{})
 })
 else boot()
-if('serviceWorker' in navigator)navigator.serviceWorker.register('bunko-editor-sw.js',{scope:'./bunko-editor.html',updateViaCache:'none'}).catch(()=>toast('オフライン起動は利用できません'))
-
+async function setupOffline(){
+ const check=$('installCheck')
+ if(!('serviceWorker' in navigator)){
+  check.textContent='この環境ではオフライン起動を設定できません。Android の Chrome で開いてください。'
+  return
+ }
+ try{
+  const registration=await navigator.serviceWorker.register('bunko-editor-sw.js',{scope:'./bunko-editor.html',updateViaCache:'none'})
+  const worker=registration.installing
+  const show=()=>{
+   if(registration.active)check.textContent='v9 · オフライン起動を設定済みです。Chrome からのインストール通知はまだ届いていません。'
+   else if(worker?.state==='redundant')check.textContent='v9 · オフライン用のファイルを取得できませんでした。'
+  }
+  worker?.addEventListener('statechange',show)
+  show()
+  navigator.serviceWorker.ready.then(show)
+ }catch(e){check.textContent='v9 · オフライン起動の設定に失敗しました（'+e.name+'）'}
+}
+setupOffline()
