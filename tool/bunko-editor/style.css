@@ -298,3 +298,29 @@ footer button{font-size:13px}
  #reader header .zoom button{width:24px}
  #reader #zoomVal{min-width:28px}
 }
+
+/* Materials are rendered first; the original editor is an optional right-hand code pane. */
+#materialView{display:none;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+#workspace.material #mainArea{position:relative}
+#workspace.material #materialView{display:block;order:-1;flex:1 1 0;padding:28px clamp(20px,5vw,70px) 48px;line-height:1.85;background:var(--bg);overflow-wrap:anywhere}
+#workspace.material #mainArea>.panel:first-child{display:none}
+#workspace.material.code-open #mainArea>.panel:first-child{display:flex;flex:0 0 44%!important;min-width:0;border-left:1px solid var(--line);background:var(--bg)}
+#workspace.material #inputArea{max-width:none;font-family:ui-monospace,SFMono-Regular,Consolas,'Noto Sans Mono CJK JP',monospace;line-height:1.7}
+#workspace.material [data-act=preview]{display:none}
+#materialView :is(h1,h2,h3,h4,h5,h6){line-height:1.5;overflow-wrap:anywhere;margin:1.35em 0 .65em}
+#materialView>:first-child{margin-top:0}
+#materialView p{margin:.65em 0;color:inherit;white-space:pre-wrap}
+#materialView :is(ul,ol){padding-inline-start:1.7em;margin:.6em 0 1em}
+#materialView li{margin:.2em 0;white-space:pre-wrap}
+#materialView pre{overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px;white-space:pre}
+#materialView code{font-family:ui-monospace,Consolas,monospace}
+#materialView>svg{display:block;width:100%;height:auto;margin:1.4em auto}
+#materialView .material-empty{color:var(--dim)}
+#codeToggle[aria-pressed=true]{background:#427d8614;color:var(--accent)}
+@media(max-width:900px){
+ #workspace.material #materialView{padding:20px 18px 36px}
+ #workspace.material.code-open #mainArea>.panel:first-child{position:absolute;inset:0 0 0 auto;width:min(88%,640px);z-index:1;box-shadow:-6px 0 22px #182e3420}
+ #workspace.material.code-open #mainArea>.panel:first-child .panel-header{display:flex}
+ #workspace.material.code-open #paper .writingZoom{display:none}
+ #workspace.material.code-open #inputArea{padding:16px 12px 40px;font-size:14px}
+}
