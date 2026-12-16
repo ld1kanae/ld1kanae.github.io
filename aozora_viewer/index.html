@@ -57,6 +57,13 @@
     </div>
   </dialog>
 
+  <dialog id="bookPreview" class="small-dialog" aria-labelledby="previewTitle">
+    <div class="dialog-head"><h2 id="previewTitle"></h2><button class="close" id="closePreview" aria-label="あらすじを閉じる">×</button></div>
+    <p id="previewAuthor" class="muted"></p>
+    <h3>あらすじ</h3><p id="previewSummary"></p>
+    <p class="muted" id="previewCount" role="status"></p>
+    <button class="btn" id="readPreview">この作品を読む</button>
+  </dialog>
   <dialog id="original" class="small-dialog" aria-labelledby="originalTitle">
     <div class="dialog-head"><h2 id="originalTitle">もとの言葉</h2><button class="close" id="closeOriginal" aria-label="原文を閉じる">×</button></div>
     <p id="originalWord" class="original-word"></p><p id="modernWord" class="modern-word"></p><p id="changeKind" class="muted"></p>
@@ -92,7 +99,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
   (()=>{
-    const build='20261216-sync-5-name-startup-ranking',key='aozora:boot-recovery';
+    const build='20261216-sync-5-name-startup-ranking-preview',key='aozora:boot-recovery';
     let initialized=false,reloading=false;
     const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
     const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};

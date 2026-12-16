@@ -7,10 +7,12 @@ import {rankedBooks,searchableBooks,sortBooks,rankingById} from './book-order.js
 import {RANKING_YEAR} from './ranking.js';
 import {initPersonal,savePersonal,exportPersonal,importPersonal} from './user-data.js';
 import {startFirebaseSync} from './firebase-sync.js';
+import {SYNOPSES} from './synopses.js';
+import {attachBookPreview,bodyCount} from './book-preview.js';
 
 // Older HTML may survive a browser restore while JavaScript has updated.
 // Recover the shell instead of dereferencing missing controls and stopping.
-if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rankingFilter','kanaOrder','rankingOrder','rubyBtn','jumpMode','exportData','importData','savedDataMessage','syncStatus','syncLogin','syncRetry','syncEmailForm','syncEmail','syncPassword','syncEmailLogin','syncEmailRegister','syncEmailLink'].every(id=>document.getElementById(id))){
+if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rankingFilter','kanaOrder','rankingOrder','rubyBtn','jumpMode','exportData','importData','savedDataMessage','syncStatus','syncLogin','syncRetry','syncEmailForm','syncEmail','syncPassword','syncEmailLogin','syncEmailRegister','syncEmailLink','bookPreview','previewTitle','previewAuthor','previewSummary','previewCount','closePreview','readPreview'].every(id=>document.getElementById(id))){
   if(window.__aozoraBoot)window.__aozoraBoot.recover();
   else{const url=new URL(location.href);if(!url.searchParams.has('_recover')){url.searchParams.set('_recover',Date.now());location.replace(url.href);}else{const state=document.getElementById('state');if(state)state.textContent='画面を読み込めませんでした。通信状態を確認して再読み込みしてください。';}}
 }else{
@@ -139,6 +141,7 @@ function appendResults(limit=40){
     const last=recent.find(x=>x.id===book.id);if(last){const badge=document.createElementNS('http://www.w3.org/2000/svg','svg');badge.setAttribute('viewBox','0 0 24 24');badge.setAttribute('class','bookmark');badge.setAttribute('role','img');badge.setAttribute('aria-label','しおり');const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d','M6 3h12v18l-6-4-6 4Z');badge.append(shape);meta.append(badge);}
     copy.append(meta);b.append(copy);
     if(!book.external)b.onclick=()=>navigate(book.id);
+    if(rank?.rank<=100&&SYNOPSES[book.id])attachBookPreview(b,()=>showBookPreview(book));
     const item=document.createElement('div');item.className='book-item';
     const favorite=document.createElement('button');favorite.type='button';favorite.className='btn icon-btn favorite-toggle';
     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',starPath);icon.append(path);favorite.append(icon);updateFavoriteButton(favorite,book);favorite.onclick=()=>toggleFavorite(book);
@@ -146,6 +149,20 @@ function appendResults(limit=40){
   }
   shown=Math.min(shown+limit,searchMatches.length);$('results').append(frag);$('moreResults').hidden=shown>=searchMatches.length;
 }
+let previewController=null,previewEpoch=0;
+async function showBookPreview(book){
+  const dialog=$('bookPreview');if(dialog.open)return;
+  const epoch=++previewEpoch;previewController?.abort();const request=new AbortController();previewController=request;
+  $('previewTitle').textContent=displayTitle(book);$('previewAuthor').textContent=book.author;
+  $('previewSummary').textContent=SYNOPSES[book.id];$('previewCount').textContent='本文文字数：集計中…';
+  $('readPreview').onclick=()=>{dialog.close();if(book.external)window.open(book.card,'_blank','noopener');else navigate(book.id);};
+  dialog.showModal();const timer=setTimeout(()=>request.abort(),25000);
+  try{const count=await bodyCount(book,cacheGet,request.signal);if(dialog.open&&epoch===previewEpoch)$('previewCount').textContent='本文文字数：'+count.toLocaleString('ja-JP')+'字';}
+  catch{if(dialog.open&&epoch===previewEpoch)$('previewCount').textContent='本文文字数：取得できません（'+(book.external?'アプリ内に本文データなし':'通信または本文データを確認してください')+'）';}
+  finally{clearTimeout(timer);}
+}
+$('closePreview').onclick=()=>$('bookPreview').close();
+$('bookPreview').addEventListener('close',()=>{previewEpoch++;previewController?.abort();});
 function navigate(id){if(String(id)===new URLSearchParams(location.search).get('work')){openBook(id);return;}history.pushState({},'',`?work=${id}`);openBook(id);}
 
 let worker, jobId=0;
