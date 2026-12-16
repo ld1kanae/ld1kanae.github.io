@@ -6,7 +6,8 @@ export function subscribePersonal(fn){listeners.add(fn);return ()=>listeners.del
 // Remote application deliberately bypasses the local change journal.
 export function applyRemotePersonal(key,value){
  if(!personalKey(key)||!valid(key,value))throw Error('保存データの形式が正しくありません。');
- memory.set(key,structuredClone(value));writeLocal(key,value);void backup(key,value);
+ if(!writeLocal(key,value))throw Error('同期データをこの端末に保存できませんでした。');
+ memory.set(key,structuredClone(value));void backup(key,value);
 }
 export const personalKey=key=>key==='favorites'||/^bookmarks:\d+$/.test(key);
 const valid=(key,value)=>Array.isArray(value)&&(key==='favorites'?value.every(id=>Number.isSafeInteger(id)&&id>0):value.every(p=>p&&Number.isInteger(p.block)&&p.block>=0&&Number.isInteger(p.offset)&&p.offset>=0));
