@@ -2,20 +2,35 @@
 <style>body{max-width:42em;margin:4vh auto;padding:16px;line-height:1.9;overflow-wrap:anywhere;color:#1a1a1e}a,h2{color:#427d86}pre{background:#f7f7f8;padding:12px;overflow:auto}</style>
 <h1>文庫本エディタの端末間同期</h1>
 <p>未設定でもこのブラウザに保存できます。サイトデータを消すと端末の原稿も消えます。左メニューの「書き出し」で本ごとの控えを保存できます。本棚の「復元」は別の本として読み込みます。</p>
-<h2>外出先から Google Drive で同期する</h2>
-<p>PCとスマホを同時に開く必要はありません。各端末でGoogle Driveに接続すると、原稿・資料・メモ・読書位置を本棚ごと同期します。端末ごとの編集履歴は送信しません。</p>
+<h2>Firebase で本棚を同期する</h2>
+<p>本文・資料・メモ・プロットは保存ボタンか Ctrl / ⌘ + S で保存します。未保存の内容はアプリ終了時に失われます。読書位置は自動保存します。</p>
+<ol>
+<li><a href="https://console.firebase.google.com/">Firebase コンソール</a>で専用プロジェクトを作るか、既存の Google Cloud プロジェクトに Firebase を追加します。</li>
+<li>Authentication のログイン方法でメール／パスワードを有効にし、ユーザー一覧で自分のユーザーを追加します。以下のルールに使う UID をコピーします。</li>
+<li>Realtime Database をロックモードで作成し、「ルール」で下の YOUR_UID を自分の UID に置き換えて公開します。既存のデータベースを使う場合、他のルールは上書きせず、上位階層で公開されていないことを確認してください。</li>
+</ol>
+<pre>{
+ "rules": {
+  "bunko": {
+   "$uid": {
+    ".read": "auth != null &amp;&amp; auth.uid === $uid &amp;&amp; $uid === 'YOUR_UID'",
+    ".write": "auth != null &amp;&amp; auth.uid === $uid &amp;&amp; $uid === 'YOUR_UID'"
+   }
+  }
+ }
+}</pre>
+<p>プロジェクトの設定でウェブアプリを登録し、databaseURL を含む firebaseConfig の部分を両端末の「同期設定」に貼り付けます。設定保存後、各端末で同じユーザーとしてログインします。サービスアカウントの秘密鍵は使用しません。</p>
+<p>「同期済み」を確認してから端末を切り替えてください。未接続時は端末内に保存し、次回接続時に同期します。同じ本を別々に変更した場合は競合時の控えを残します。ログアウトしても端末内の原稿は残ります。</p>
+<h2>以前の Drive からの取り込みと ChatGPT 連携（任意）</h2>
+<p>端末にある保存済みの本は Firebase 接続時に同期します。以前の Drive にだけ残っている原稿は「同期設定」から旧 Drive に接続し「旧データを取り込む」を押します。Drive 上の同期ファイルは削除されません。</p>
 <h3>初回の準備</h3>
 <ol>
 <li><a href="https://console.cloud.google.com/">Google Cloud コンソール</a>でこのエディタ用のプロジェクトを選ぶか作成し、<a href="https://console.cloud.google.com/apis/library/drive.googleapis.com">Google Drive API</a>を有効にします。</li>
 <li>Google Auth Platform の「ブランディング」「対象」でアプリと利用者を設定します。テスト公開の場合は、PCとスマホで使うGoogleアカウントをテストユーザーに登録します。</li>
 <li>「データアクセス」で <code>https://www.googleapis.com/auth/drive.appdata</code>（同期用）と <code>https://www.googleapis.com/auth/drive.file</code>（ChatGPTとの受け渡し用）の権限を設定します。</li>
 <li><a href="https://console.cloud.google.com/auth/clients">クライアント</a>で「ウェブ アプリケーション」のOAuthクライアントを作成し、「承認済みの JavaScript 生成元」に <code>https://ld1kanae.github.io</code> を登録します。同じタブでのログイン用に、同じクライアントの「承認済みのリダイレクト URI」に <code>https://ld1kanae.github.io/tool/bunko-editor.html</code> を追加して保存します。</li>
-<li>PCとスマホの「同期設定」に、同じ <code>.apps.googleusercontent.com</code> で終わるクライアントIDを入れます。クライアントシークレットは不要です。各端末で「Googleでログインして接続」を押し、同じアカウントで認証してください。表示されたメールアドレスと本棚の同期範囲を確認して開始します。</li>
+<li>PCとスマホの「旧Driveの原稿を取り込む・ChatGPT連携」に、同じ <code>.apps.googleusercontent.com</code> で終わるクライアントIDを入れます。クライアントシークレットは不要です。各端末で「Googleでログインして接続」を押し、同じアカウントで認証してください。表示されたメールアドレスと本棚の同期範囲を確認して開始します。</li>
 </ol>
-<h3>使い方</h3>
-<p>接続中は入力が一段落した時や、読み進めた時に送信します。表示中は30秒ごとに更新を確認します。端末を切り替える前に「Drive保存済み」を確認してください。すぐに反映したいときは「同期設定」の「今すぐ同期」を押します。</p>
-<p>タブを閉じたときや認証期限が切れたときは再接続してください。未送信の原稿は端末に残ります。オフライン中に両方で同じ本を編集した場合は、もう一方の原稿を「競合時の控え」として残します。読書位置には端末の時計を使います。</p>
-<p>自動同期用のデータは、通常のDrive一覧に表示されないアプリ専用領域に保存します。「接続を切る」はこのタブでの通信を停止します。端末とDriveに保存済みのデータは残ります。</p>
 <h2>端末同士で直接同期する</h2>
 <p>両方の端末で文庫本エディタを開きます。登録もログインも不要です。同じWi-Fiなど、端末同士が直接通信できるネットワークを使います。別の回線や、端末間通信を制限しているWi-Fiでは接続できないことがあります。</p>
 <ol><li>双方で「同期設定」から「端末同士で直接同期する」を開き、片方で「この端末から招待する」を押します。</li>

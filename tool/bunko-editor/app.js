@@ -1,4 +1,5 @@
-import * as drive from './drive.js?v=8'
+import * as fb from './firebase.js'
+import * as drive from './drive.js?v=11'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -99,8 +100,8 @@ function leave(next){
 function savedLabel(b){
  if(b===book&&dirty())return '未保存'
  if(failures.has(b.id))return '保存失敗'
- if(drive.driveReady())return driveState==='同期失敗'?'同期失敗':drive.saved(b)?'Drive保存済み':'同期待ち'
- if(!cloud.connected())return drive.clientID()?'端末保存・未接続':'端末に保存'
+ if(fb.account())return firebaseState.startsWith('同期失敗')?'同期失敗':!fb.connected()?'端末に保存':fb.saved(b)?'同期済み':'同期待ち'
+ if(!cloud.connected())return '端末に保存'
  return cloud.waiting(b)?'同期中':'接続中'
 }
 async function store(b,edit,removed){
@@ -112,11 +113,11 @@ async function store(b,edit,removed){
 function save(b=book,edit,removed){
  b.at=Date.now();b.rev=uid()
  b.clock??={};b.clock[device]=(b.clock[device]||0)+1
- const done=store(b,edit,removed);cloud.schedule(b);drive.schedule();return done
+ const done=store(b,edit,removed);cloud.schedule(b);fb.schedule(b);return done
 }
 function mark(b,point){
  if(JSON.stringify(point)===JSON.stringify(b.mark))return
- b.mark=point;b.markAt=Math.max(Date.now(),(b.markAt||0)+1);store(b);cloud.schedule(b,250);drive.schedule(800)
+ b.mark=point;b.markAt=Math.max(Date.now(),(b.markAt||0)+1);store(b);cloud.schedule(b,250);fb.schedule(b)
 }
 addEventListener('beforeunload',e=>{if(dirty()||pending||failures.size){e.preventDefault();e.returnValue=true}})
 function shelf(){
@@ -434,14 +435,53 @@ function driveStatus(value,error){
  const line=$('driveStatus')
  if(line)line.textContent=value||'端末に保存'
 }
+let firebaseState=''
+function firebaseStatus(s){
+ firebaseState=s;syncState()
+ if($('fbState'))$('fbState').textContent=s
+ if(modal.open&&$('caption').textContent==='同期設定'&&!!$('fbLogout')!==!!fb.account())configDialog()
+}
 function configDialog(){
- dialog('同期設定 · v8','<div class="stack"></div>')
+ dialog('同期設定','<div class="stack"><b>Firebase で本棚を同期</b><small id="fbState" role="status"></small></div>')
+ const panel=content.firstChild,state=$('fbState')
+ state.textContent=firebaseState||'端末に保存中'
+ if(fb.account()){
+  const logout=btn('ログアウト',()=>fb.logout().catch(report));logout.id='fbLogout'
+  panel.append(el('small',fb.account()),btn('今すぐ同期',fb.sync,'primary'),logout)
+ }else{
+  if(fb.settings()){
+   const form=el('form','','stack'),email=el('input'),pass=el('input')
+   email.type='email';email.placeholder='メールアドレス';email.autocomplete='username'
+   pass.type='password';pass.placeholder='パスワード';pass.autocomplete='current-password'
+   email.required=pass.required=true
+   form.append(email,pass,el('button','ログイン','primary'))
+   form.onsubmit=async e=>{
+    e.preventDefault()
+    try{await fb.login(email.value.trim(),pass.value);pass.value=''}
+    catch(err){state.textContent=err.code||err.message}
+   }
+   panel.append(form)
+  }
+  const details=el('details'),input=el('textarea')
+  details.open=!fb.settings();input.placeholder='firebaseConfig';input.rows=6;input.value=fb.settings()
+  details.append(el('summary','Firebase の接続設定'),input,btn('設定を保存して再起動',()=>{
+   if(dirty()||pending||failures.size){state.textContent='先に原稿を保存してください';return}
+   try{fb.configure(input.value);location.reload()}catch{state.textContent='firebaseConfig と databaseURL を確認してください'}
+  }))
+  panel.append(details)
+ }
+ const help=el('a','Firebase の初期設定手順');help.href='bunko-editor/setup.html';help.target='_blank';help.rel='noopener'
+ panel.append(help,el('small','ログアウト後も端末内の原稿は残ります。'),btn('旧Driveの原稿を取り込む・ChatGPT連携',driveDialog),btn('端末同士で直接同期する',peerDialog))
+}
+
+function driveDialog(){
+ dialog('Google Drive','<div class="stack"></div>')
  const panel=content.firstChild
  const state=el('small',driveState||(drive.clientID()?'Driveに再接続してください':'端末に保存中'))
  state.id='driveStatus';state.setAttribute('role','status')
- panel.append(el('b','Google Drive で自動同期'),state)
+ panel.append(el('b','ChatGPT連携・旧データの取り込み'),state)
  if(drive.driveReady()){
-  panel.append(btn('今すぐ同期',()=>drive.sync(),'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();configDialog()}))
+  panel.append(btn('旧データを取り込む',async()=>{try{const n=await drive.importBooks();state.textContent=n+' 件を確認しました';fb.sync()}catch(e){state.textContent=e.message}},'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();driveDialog()}))
  }else{
   const input=el('input')
   input.placeholder='OAuth クライアントID';input.value=drive.clientID()
@@ -456,7 +496,7 @@ function configDialog(){
      const hint=setTimeout(()=>{state.textContent='認証画面が出ない場合は「このタブでログイン」を利用できます。'},5000)
      try{
       await drive.login(input.value.trim(),text=>{clearTimeout(hint);state.textContent=text})
-      if(state.isConnected)configDialog()
+      if(state.isConnected)driveDialog()
      }catch(e){state.textContent=e.message;login.disabled=false;login.textContent='Googleでログインして接続'}
      finally{clearTimeout(hint)}
     },'primary')
@@ -579,7 +619,7 @@ function handoff(text){
 function sendDialog(){
  const b=book,d=viewDoc(doc)
  const actions=[['本文と依頼文をコピーして開く',()=>handoff(b.prompt+'\n\n'+d.name+'\n'+d.text)],['ChatGPTの回答を貼り付けて保存',importText],['プロジェクトURL・依頼文を設定',configureProject]]
- if(!drive.driveReady())actions.push(['Driveに接続',configDialog])
+ if(!drive.driveReady())actions.push(['Driveに接続',driveDialog])
  else{
   actions.unshift(['Driveに新規保存・上書きして感想を依頼',async()=>{
    try{toast('Driveに保存中…');const file=await drive.send(b,d)
@@ -661,13 +701,13 @@ function syncState(message){
   toast(message)
  }
  const on=cloud.connected()
- for(const button of document.querySelectorAll('[data-act=cloud]'))button.textContent=on?'直接接続中':drive.driveReady()?'Drive同期':'同期設定'
+ for(const button of document.querySelectorAll('[data-act=cloud]'))button.textContent=on?'直接接続中':fb.account()?'Firebase同期':'同期設定'
  if(book)status(book,savedLabel(book))
 }
 function receive(remote){
  if(!valid(remote))throw Error('形式が違います')
  const b=books.find(x=>x.id===remote.id)
- if(!b){books.push(remote);store(remote);if(!book)shelf();return}
+ if(!b){books.push(remote);store(remote);fb.schedule(remote);if(!book)shelf();return}
  if(b===book&&(dirty()||saving||composing)&&remote.rev!==b.rev){
   deferred.set(remote.rev,remote);return
  }
@@ -684,14 +724,14 @@ function receive(remote){
     if(conflict.mark?.id===d.id)conflict.mark.id=next
     d.id=next
    }
-   books.push(conflict);store(conflict);cloud.schedule(conflict);drive.schedule()
+   books.push(conflict);store(conflict);cloud.schedule(conflict);fb.schedule(conflict)
    toast('両方で編集されたため、別の本にもう一方の原稿を残しました')
   }
   order=loser===remote?'local':'remote'
  }
  const newerMark=(remote.markAt||0)>(b.markAt||0)
  if(order==='equal'||order==='local'||order==='conflict'&&b.rev>remote.rev){
-  if(newerMark){b.mark=remote.mark;b.markAt=remote.markAt;store(b);remoteMark(b)}
+  if(newerMark){b.mark=remote.mark;b.markAt=remote.markAt;store(b);fb.schedule(b);remoteMark(b)}
   if(order!=='equal'||(b.markAt||0)>(remote.markAt||0))cloud.schedule(b)
   return
  }
@@ -713,11 +753,11 @@ function receive(remote){
  if(book===b){
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
-  if(modal.open&&!['端末間の同期','同期設定 · v8'].includes($('caption').textContent))modal.close()
+  if(modal.open&&!['端末間の同期','同期設定','Google Drive'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
   book=remote;select(d);if(reading)read(book,null,mark)
  }
- store(remote,null,stale)
+ store(remote,null,stale);fb.schedule(remote)
  if(!book)shelf()
 }
 const callbacks={
@@ -735,11 +775,12 @@ async function start(){
   for(const key of ['owner','dirty','base','markDirty'])delete b[key]
  }
  cloud.init(callbacks)
+ fb.init(device,{books:()=>books,state:firebaseStatus,receive}).catch(e=>firebaseStatus(e.code||'Firebaseに接続できません。設定と通信を確認してください'))
  drive.init(device,{books:()=>books,state:driveStatus,receive})
  if(resumeLogin){
   driveState='Driveの接続先を確認中…'
-  configDialog()
-  resumeLogin().then(configDialog).catch(e=>{driveState=e.message;configDialog()})
+  driveDialog()
+  resumeLogin().then(driveDialog).catch(e=>{driveState=e.message;driveDialog()})
  }
  syncState()
  return true

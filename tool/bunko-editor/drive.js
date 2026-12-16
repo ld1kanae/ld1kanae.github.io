@@ -5,8 +5,6 @@ const scope='https://www.googleapis.com/auth/drive.appdata https://www.googleapi
 export const clientID=()=>localStorage.getItem('bunko:drive-client')||''
 export function init(id,h){
  device=id;handlers=h
- window.addEventListener('online',()=>schedule(0))
- document.addEventListener('visibilitychange',()=>schedule(0))
 }
 export function prepare(){
  if(window.google?.accounts?.oauth2)return Promise.resolve()
@@ -63,13 +61,12 @@ async function accept(id,r,seq){
  if(!user?.permissionId||!user.emailAddress)throw Error('接続先を確認できません')
  const bound=localStorage.getItem('bunko:drive-owner')
  if(bound&&bound!==user.permissionId)throw Error('この端末の本棚と同じGoogleアカウントを選択してください')
- if(!confirm(user.emailAddress+' のGoogle Driveと、この端末の本棚全体・資料・読書位置を相互に同期しますか？'))throw Error('接続を中止しました')
+ if(!confirm(user.emailAddress+' のGoogle Driveと、接続してChatGPT連携・旧データの取り込みを利用しますか？'))throw Error('接続を中止しました')
  localStorage.setItem('bunko:drive-owner',user.permissionId)
  localStorage.setItem('bunko:drive-client',id)
  token=r.access_token;expires=Date.now()+Number(r.expires_in||3600)*1000-15000
  expiryTimer=setTimeout(()=>disconnect('Driveの再接続が必要です'),expires-Date.now())
- poll=setInterval(()=>{if(!document.hidden&&!cycle)sync()},30000)
- sync()
+ handlers.state('Drive接続済み')
 }
 export function login(id,progress){
  checkID(id)
@@ -99,24 +96,6 @@ export function disconnect(reason=''){
  attempt++;session++;clearInterval(poll);clearTimeout(timer);clearTimeout(expiryTimer)
  token=null;expires=0;cycle=null;seen.clear();uploaded.clear();handlers.state(reason)
 }
-export function schedule(delay=1800){
- if(!driveReady())return
- clearTimeout(timer);timer=setTimeout(sync,delay)
-}
-const version=b=>b.rev+':'+(b.markAt||0)
-export const saved=b=>driveReady()&&uploaded.get(b.id)===version(b)
-export function sync(){
- if(!driveReady())return
- if(cycle){schedule(700);return cycle}
- const turn=session
- cycle=exchange(turn).then(()=>{
-  if(turn===session)handlers.state('同期済み')
- }).catch(e=>{
-  if(turn===session)handlers.state('同期失敗',e.message)
- }).finally(()=>{if(turn===session)cycle=null})
- handlers.state('同期中')
- return cycle
-}
 async function list(){
  const files=[]
  let page=''
@@ -128,35 +107,16 @@ async function list(){
  }while(page)
  return files
 }
-// Each device writes its own file. Concurrent saves cannot overwrite the other device's draft.
-async function exchange(turn){
+export async function importBooks(){
  const files=await list()
- const known=new Set()
- for(const f of files){
-  if(turn!==session)return
-  const p=f.appProperties
-  if(!p?.book||!p?.revision)continue
-  const key=p.book+'/'+p.revision
-  known.add(key)
-  if(seen.get(f.id)===f.version||handlers.books().some(b=>b.id===p.book&&version(b)===p.revision))continue
-  const b=await (await drive('/'+f.id+'?alt=media')).json()
-  if(turn!==session)return
-  if(b.id!==p.book||version(b)!==p.revision)throw Error('別端末で更新中です。次回の同期で再取得します')
-  handlers.receive(b)
-  seen.set(f.id,f.version)
+ let count=0
+ for(const file of files){
+  if(!file.appProperties?.book)continue
+  const data=await (await drive('/'+file.id+'?alt=media')).json()
+  if(data.id!==file.appProperties.book)throw Error('本のIDが一致しません')
+  handlers.receive(data);count++
  }
- for(const b of [...handlers.books()]){
-  if(turn!==session)return
-  const rev=version(b),key=b.id+'/'+rev
-  if(!known.has(key)){
-   const name='bunko-v1-'+device+'-'+b.id+'.json'
-   const existing=files.find(f=>f.name===name)
-   const meta={name,appProperties:{book:b.id,revision:rev}}
-   if(!existing)meta.parents=['appDataFolder']
-   await multipart(existing,meta,JSON.stringify(b),'application/json')
-  }
-  if(turn===session)uploaded.set(b.id,rev)
- }
+ return count
 }
 export const driveReady=()=>token&&Date.now()<expires
 async function drive(path,method='GET',body,upload=false,about=false){
