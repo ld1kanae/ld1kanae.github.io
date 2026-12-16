@@ -242,16 +242,20 @@ $('dictBtn').onclick=()=>{
  }
  $('dk').focus()
 }
-let isTate = false;
-document.getElementById('tateBtn').addEventListener('click', () => {
-  isTate = !isTate;
+let isTate = true;
+function applyWritingMode() {
   out.classList.toggle('tategaki', isTate);
   document.getElementById('tateBtn').textContent = isTate ? '横書き' : '縦書き';
   // Swap scroll axis on parent
   const body = out.parentElement;
   if (isTate) { body.style.overflowX = 'auto'; body.style.overflowY = 'hidden'; }
   else { body.style.overflowX = ''; body.style.overflowY = ''; }
+}
+document.getElementById('tateBtn').addEventListener('click', () => {
+  isTate = !isTate;
+  applyWritingMode();
 });
+applyWritingMode();
 
 // Wheel → horizontal scroll in vertical mode
 out.parentElement.addEventListener('wheel', function(e) {
