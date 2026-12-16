@@ -585,7 +585,7 @@ function replaceFound(all=false){
  if(query===replacement){toast('検索語と置換後の文字が同じです');return}
  const state=snap()
  if(all){
-  // Split/join is literal; 'async function copy(text){' and '$1' must not expand.
+  // Split/join is literal; '$&' and '$1' must not expand.
   draft.value=working.split(query).join(replacement)
   draft.setSelectionRange(Math.min(state[1],draft.value.length),Math.min(state[1],draft.value.length))
   draft.scrollTop=state[3];record(state);updateFind()
