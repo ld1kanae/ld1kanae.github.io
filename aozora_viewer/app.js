@@ -8,11 +8,12 @@ import {RANKING_YEAR} from './ranking.js';
 import {initPersonal,savePersonal,exportPersonal,importPersonal} from './user-data.js';
 import {startFirebaseSync} from './firebase-sync.js';
 import {SYNOPSES} from './synopses.js';
+import {cleanHistory,rememberSearch,forgetSearch} from './search-history.js';
 import {attachBookPreview,bodyCount} from './book-preview.js';
 
 // Older HTML may survive a browser restore while JavaScript has updated.
 // Recover the shell instead of dereferencing missing controls and stopping.
-if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rankingFilter','kanaOrder','rankingOrder','rubyBtn','jumpMode','exportData','importData','savedDataMessage','syncStatus','syncLogin','syncRetry','syncEmailForm','syncEmail','syncPassword','syncEmailLogin','syncEmailRegister','syncEmailLink','bookPreview','previewTitle','previewAuthor','previewSummary','previewCount','closePreview','readPreview'].every(id=>document.getElementById(id))){
+if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rankingFilter','kanaOrder','rankingOrder','rubyBtn','jumpMode','exportData','importData','savedDataMessage','syncStatus','syncLogin','syncRetry','syncEmailForm','syncEmail','syncPassword','syncEmailLogin','syncEmailRegister','syncEmailLink','bookPreview','previewTitle','previewAuthor','previewSummary','previewCount','closePreview','readPreview','searchHistory','deleteSearchDialog','deleteSearchWord','cancelSearchDelete','confirmSearchDelete'].every(id=>document.getElementById(id))){
   if(window.__aozoraBoot)window.__aozoraBoot.recover();
   else{const url=new URL(location.href);if(!url.searchParams.has('_recover')){url.searchParams.set('_recover',Date.now());location.replace(url.href);}else{const state=document.getElementById('state');if(state)state.textContent='画面を読み込めませんでした。通信状態を確認して再読み込みしてください。';}}
 }else{
@@ -163,7 +164,7 @@ async function showBookPreview(book){
 }
 $('closePreview').onclick=()=>$('bookPreview').close();
 $('bookPreview').addEventListener('close',()=>{previewEpoch++;previewController?.abort();});
-function navigate(id){if(String(id)===new URLSearchParams(location.search).get('work')){openBook(id);return;}history.pushState({},'',`?work=${id}`);openBook(id);}
+function navigate(id){commitSearch();if(String(id)===new URLSearchParams(location.search).get('work')){openBook(id);return;}history.pushState({},'',`?work=${id}`);openBook(id);}
 
 let worker, jobId=0;
 const jobs=new Map();
@@ -331,9 +332,25 @@ function showInfo(){
 
 $('libraryBtn').onclick=showLibrary;$('startBtn').onclick=showLibrary;
 $('closeLibrary').onclick=()=>{if(active){libraryScroll=library.scrollTop;rememberReader(active.id);library.close();}};library.addEventListener('cancel',e=>{if(!active)e.preventDefault();else{libraryScroll=library.scrollTop;rememberReader(active.id);}});
-$('searchForm').onsubmit=e=>{e.preventDefault();clearTimeout(searchTimer);runSearch();};
+$('searchForm').onsubmit=e=>{e.preventDefault();clearTimeout(searchTimer);commitSearch();runSearch();};
 $('query').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runSearch,120);};
-for(const b of document.querySelectorAll('[data-query]'))b.onclick=()=>{$('query').value=b.dataset.query;runSearch();};
+let searchHistory=cleanHistory(storage.get('searchHistory',null)),pendingDelete=null;
+function storeHistory(){storage.set('searchHistory',searchHistory);}
+function renderHistory(){
+  const box=$('searchHistory');box.replaceChildren();
+  for(const query of searchHistory){
+    const chip=document.createElement('button');chip.type='button';chip.textContent=query;
+    chip.onclick=()=>{$('query').value=query;clearTimeout(searchTimer);commitSearch();runSearch();};
+    attachBookPreview(chip,()=>{pendingDelete=query;$('deleteSearchWord').textContent=query;$('deleteSearchDialog').showModal();});
+    box.append(chip);
+  }
+  box.scrollLeft=0;
+}
+function commitSearch(){const query=$('query').value.trim();if(!query)return;searchHistory=rememberSearch(searchHistory,query);storeHistory();renderHistory();}
+$('cancelSearchDelete').onclick=()=>$('deleteSearchDialog').close();
+$('confirmSearchDelete').onclick=()=>{if(pendingDelete!==null){searchHistory=forgetSearch(searchHistory,pendingDelete);storeHistory();renderHistory();}$('deleteSearchDialog').close();};
+$('deleteSearchDialog').addEventListener('close',()=>{pendingDelete=null;});
+renderHistory();
 $('moreResults').onclick=()=>appendResults();
 $('zoomOut').onclick=()=>{if(scaleIdx>0){scaleIdx--;applyScale();}};$('zoomIn').onclick=()=>{if(scaleIdx<scales.length-1){scaleIdx++;applyScale();}};
 $('infoBtn').onclick=showInfo;$('closeOriginal').onclick=()=>$('original').close();$('closeInfo').onclick=()=>$('info').close();
