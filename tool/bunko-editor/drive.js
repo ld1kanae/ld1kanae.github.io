@@ -180,7 +180,8 @@ export async function writeSnapshot(book,expected,stillCurrent){
  // Re-check the file version after confirmation; never blindly overwrite a changed snapshot.
  const files=(await list()).filter(f=>f.appProperties?.book===book.id)
  if(expected){
-  if(files.length!==1||files[0].id!==expected.file.id||String(files[0].version)!==String(expected.file.version))
+  const known=expected.files||[expected.file]
+  if(files.length!==known.length||!known.every(k=>files.some(f=>f.id===k.id&&String(f.version)===String(k.version))))
    throw Error('Drive側が更新されたため上書きを中止しました。再比較してください')
  }else if(files.length)throw Error('Drive側にデータが作成されたため保存を中止しました。再比較してください')
  if(generation!==session||!driveReady()||!stillCurrent())throw Error('端末のデータまたは接続が変わったため保存を中止しました')
