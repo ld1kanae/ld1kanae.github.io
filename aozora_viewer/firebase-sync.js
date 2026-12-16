@@ -23,7 +23,7 @@ function enqueue(uid,id,present,seed=false) {
   localStorage.setItem(key,JSON.stringify({id,present,seed,token:crypto.randomUUID()}));
 }
 export function startFirebaseSync({status,button,retry,onChange}) {
-  let sdk, loading, auth, db, uid=null, stop=null, generation=0, flushing=false, blocked=false, confirmed=null, retryTimer;
+  let sdk, loading, auth, db, uid=null, stop=null, generation=0, flushing=false, blocked=false, confirmed=null, snapshotVersion=0, retryTimer;
   const say=message=>{status.textContent=message;};
   const errorText=e=>e?.code || e?.message || 'unknown';
   const still=(id,g)=>uid===id&&generation===g;
@@ -57,7 +57,7 @@ export function startFirebaseSync({status,button,retry,onChange}) {
   }
   async function pump() {
     if(!uid||blocked||flushing||!sdk)return;
-    const id=uid,g=generation;flushing=true;
+    const id=uid,g=generation;flushing=true;let completed=false;
     try{
       if(!still(id,g)||readOwner()!==id)return;
       const coll=sdk.collection(db,'users',id,'readerItems');
@@ -84,13 +84,19 @@ export function startFirebaseSync({status,button,retry,onChange}) {
         }
         if(still(id,g)&&!blocked){
           // Fetch after acknowledged writes; never apply a cached empty snapshot.
+          const version=snapshotVersion;
           const snapshot=await sdk.getDocsFromServer(coll);
-          if(still(id,g))confirmed=snapshot;
+          if(still(id,g)&&version===snapshotVersion)confirmed=snapshot;
         }
       }
       if(confirmed&&still(id,g))apply(confirmed,id,g);
+      completed=true;
     }catch(e){if(still(id,g)){fail(e);clearTimeout(retryTimer);retryTimer=setTimeout(()=>void pump(),15000);}}
-    finally{flushing=false;if(uid&&uid!==id)void pump();}
+    finally{
+      flushing=false;
+      if(uid&&(uid!==id||generation!==g))void pump();
+      else if(completed&&still(id,g)&&!blocked){try{if(pending(id).length)void pump();}catch(e){journalError(e);}}
+    }
   }
   function connected(user) {
     generation++;stop?.();stop=null;confirmed=null;uid=null;clearTimeout(retryTimer);refreshButton();
@@ -108,9 +114,10 @@ export function startFirebaseSync({status,button,retry,onChange}) {
       say('同期準備中…');
       stop=sdk.onSnapshot(coll,{includeMetadataChanges:true},snapshot=>{
         if(!still(id,g))return;
-        if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites){say('オフラインまたは同期中（端末内に保存）');return;}
+        snapshotVersion++;
+        if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites){confirmed=null;say('オフラインまたは同期中（端末内に保存）');return;}
         confirmed=snapshot;void pump();
-      },e=>{if(still(id,g))fail(e);});
+      },e=>{if(still(id,g)){confirmed=null;fail(e);}});
       void pump();
     }catch(e){journalError(e);}
   }
