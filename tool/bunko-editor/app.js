@@ -1,6 +1,6 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js'
-import * as drive from './drive.js?v=11'
+import * as drive from './drive.js?v=12'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -657,11 +657,57 @@ function handoff(text){
   })
  },'primary'))
 }
+let receivingChatgpt=false
+async function chatgptInboxSetup(b){
+ try{
+  const id=await drive.chatgptInbox(b)
+  if(book!==b)return
+  const url='https://docs.google.com/document/d/'+id+'/edit'
+  const guide=[
+   '「'+b.name+'」の文庫本エディタへの送信先：'+url,
+   '資料・メモ・プロットを送るよう依頼された場合は、Google Drive連携でこのGoogleドキュメントの末尾に追記してください。既存の行は消さず、各資料を1行のJSONとして追加します。',
+   '形式：{"v":1,"id":"新規UUID","kind":"plot","name":"資料名","text":"Markdown本文"}',
+   'id は送信ごとに新しいUUID、kind は資料=ref、メモ=memo、プロット=plot。text にはMarkdownの全文を入れ、改行はJSONのエスケープ（\\n）にしてください。図は基本的なMermaidの flowchart TD と A[項目] --> B[項目] の記法を使用できます。JSONの外にコードフェンスや説明を付けず、必ず新しい行として追記してください。',
+   '送信後、エディタの「ChatGPTから受信」で取り込めます。'
+  ].join('\n')
+  dialog('ChatGPTの受信先','<div class="stack"><p>この作品専用の受信箱です。ChatGPT側でGoogle Driveを接続し、以下の送信先と使い方を登録してください。</p><a target="_blank" rel="noopener noreferrer">Googleドキュメントの受信箱を開く</a><textarea readonly rows="9" aria-label="ChatGPTへの連携設定"></textarea></div>')
+  content.querySelector('a').href=url
+  content.querySelector('textarea').value=guide
+  content.firstChild.append(btn('送信先と使い方をコピー',()=>copy(guide)),btn('コピーしてChatGPTを開く',()=>handoff(guide),'primary'))
+ }catch(e){report(e)}
+}
+async function receiveChatgpt(b){
+ if(receivingChatgpt)return toast('受信中です')
+ if(pending||saving||failures.has(b.id))return toast('保存状態を確認してから受信してください')
+ receivingChatgpt=true
+ try{
+  toast('ChatGPTから受信中…')
+  const {items,invalid}=await drive.readChatgptInbox(b)
+  if(book!==b||!books.includes(b)||b.trashed)return toast('作品が切り替わりました。もう一度受信してください')
+  const known=new Set([...(Array.isArray(b.chatgptReceived)?b.chatgptReceived:[]),...b.docs.map(d=>d.id)])
+  const added=items.filter(x=>!known.has(x.id))
+  const warning=invalid?'（形式不明 '+invalid+' 件）':''
+  if(!added.length)return toast('新しい資料はありません'+warning)
+  const oldReceipts=b.chatgptReceived
+  b.docs.push(...added)
+  b.chatgptReceived=[...new Set([...(Array.isArray(oldReceipts)?oldReceipts:[]),...added.map(d=>d.id)])]
+  await save(b)
+  if(failures.has(b.id)){
+   b.docs=b.docs.filter(d=>!added.includes(d))
+   if(oldReceipts===undefined)delete b.chatgptReceived
+   else b.chatgptReceived=oldReceipts
+   return
+  }
+  if(book===b)lists()
+  toast(added.length+' 件を取り込みました'+warning)
+ }catch(e){report(e)}finally{receivingChatgpt=false}
+}
 function sendDialog(){
  const b=book,d=viewDoc(doc)
  const actions=[['本文と依頼文をコピーして開く',()=>handoff(b.prompt+'\n\n'+d.name+'\n'+d.text)],['ChatGPTの回答を貼り付けて保存',importText],['プロジェクトURL・依頼文を設定',configureProject]]
  if(!drive.driveReady())actions.push(['Driveに接続',driveDialog])
  else{
+  actions.unshift(['ChatGPTから受信',()=>receiveChatgpt(b)],['ChatGPTの受信先を設定・表示',()=>chatgptInboxSetup(b)])
   actions.unshift(['Driveに新規保存・上書きして感想を依頼',async()=>{
    try{toast('Driveに保存中…');const file=await drive.send(b,d)
     if(book===b)handoff('Google Driveの「'+d.name+'」 https://drive.google.com/open?id='+file.id+'\n'+b.prompt)
