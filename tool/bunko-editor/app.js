@@ -129,7 +129,7 @@ function status(b,s){
   for(const id of ['mobileStatus','status']){
    const node=$(id)
    node.textContent=s
-   node.dataset.warning=String(/未同期|同期失敗|未接続|同期未確認|保存失敗/.test(s))
+   node.dataset.warning=String(/未同期|同期失敗|同期異常|未接続|同期未確認|保存失敗/.test(s))
   }
  }
  updateSyncButton()
@@ -159,7 +159,7 @@ async function manualSave(){
  saving=false
  if(failures.has(b.id)){d.text=prior;rollback()}
  status(b,savedLabel(b))
- if(!failures.has(b.id))toast(fb.account()&&fb.saved(b)?'保存・同期済み':fb.settings()?'端末に保存しました（'+savedLabel(b)+'）':'端末に保存しました')
+ if(!failures.has(b.id))toast(fb.account()&&fb.saved(b)?'保存・同期済み':fb.settings()?savedLabel(b):'端末に保存しました')
  drain()
  return !failures.has(b.id)&&!dirty()&&b===book
 }
@@ -195,7 +195,7 @@ function savedLabel(b){
   return prefix+(fb.busy()?'同期中':'未同期')
  }
  if(unsaved)return '未保存'
- if(!cloud.connected())return '端末に保存'
+ if(!cloud.connected())return '保存済・Firebase未設定'
  return cloud.waiting(b)?'同期中':'接続中'
 }
 function updateSyncButton(){
