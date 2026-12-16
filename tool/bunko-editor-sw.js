@@ -1,5 +1,5 @@
-const version='bunko-editor-v15'
-const files=['bunko-editor.html','../aozora_viewer/reader-points.js',...['app.js?v=15','journal.js','formatter.js','reader.js?v=14','zoom.js','cloud.js','drive.js?v=12','firebase.js','versions.js','storage.js','history.js','style.css?v=14','icon-192.png','icon-512.png','book.svg','manifest.webmanifest?v=9','setup.html'].map(p=>'bunko-editor/'+p)]
+const version='bunko-editor-v16'
+const files=['bunko-editor.html','../aozora_viewer/reader-points.js',...['app.js?v=16','journal.js','formatter.js','reader.js?v=14','zoom.js','cloud.js','drive.js?v=12','firebase.js','versions.js','storage.js','history.js','style.css?v=14','icon-192.png','icon-512.png','book.svg','manifest.webmanifest?v=9','setup.html'].map(p=>'bunko-editor/'+p)]
 const urls=files.map(s=>new URL(s,self.location).href)
 self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(urls.map(url=>new Request(url,{cache:'reload'})))))
 self.onactivate=e=>e.waitUntil((async()=>{
