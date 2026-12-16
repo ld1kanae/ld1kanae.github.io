@@ -10,7 +10,7 @@ import {startFirebaseSync} from './firebase-sync.js';
 
 // Older HTML may survive a browser restore while JavaScript has updated.
 // Recover the shell instead of dereferencing missing controls and stopping.
-if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rankingFilter','kanaOrder','rankingOrder','rubyBtn','jumpMode','exportData','importData','savedDataMessage','syncStatus','syncLogin','syncRetry'].every(id=>document.getElementById(id))){
+if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','rankingFilter','kanaOrder','rankingOrder','rubyBtn','jumpMode','exportData','importData','savedDataMessage','syncStatus','syncLogin','syncRetry','syncEmailForm','syncEmail','syncPassword','syncEmailLogin','syncEmailRegister','syncEmailLink'].every(id=>document.getElementById(id))){
   if(window.__aozoraBoot)window.__aozoraBoot.recover();
   else{const url=new URL(location.href);if(!url.searchParams.has('_recover')){url.searchParams.set('_recover',Date.now());location.replace(url.href);}else{const state=document.getElementById('state');if(state)state.textContent='画面を読み込めませんでした。通信状態を確認して再読み込みしてください。';}}
 }else{
@@ -376,6 +376,6 @@ if(initial&&/^\d{1,6}$/.test(initial))openBook(Number(initial));
 else if(storage.get('lastView')!=='home'&&Number.isSafeInteger(lastWork)&&lastWork>0)openBook(lastWork);
 else showLibrary();
 window.__aozoraBoot?.ready();
-startFirebaseSync({status:$('syncStatus'),button:$('syncLogin'),retry:$('syncRetry'),onChange:()=>{favorites=storage.get('favorites',[]);if(library.open)runSearch();if(ready)updateBookmarks();}});
+startFirebaseSync({status:$('syncStatus'),button:$('syncLogin'),retry:$('syncRetry'),emailForm:$('syncEmailForm'),emailInput:$('syncEmail'),passwordInput:$('syncPassword'),emailLogin:$('syncEmailLogin'),emailRegister:$('syncEmailRegister'),emailLink:$('syncEmailLink'),onChange:()=>{favorites=storage.get('favorites',[]);if(library.open)runSearch();if(ready)updateBookmarks();}});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
 }
