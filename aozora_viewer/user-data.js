@@ -1,6 +1,13 @@
 // Small personal data is independent of the disposable novel/dictionary cache.
 const PREFIX='aozora:',BACKUP=PREFIX+'backup:',DB='aozora-reader-data-v1';
 const memory=new Map();let opened;
+const listeners=new Set();
+export function subscribePersonal(fn){listeners.add(fn);return ()=>listeners.delete(fn);}
+// Remote application deliberately bypasses the local change journal.
+export function applyRemotePersonal(key,value){
+ if(!personalKey(key)||!valid(key,value))throw Error('保存データの形式が正しくありません。');
+ memory.set(key,structuredClone(value));writeLocal(key,value);void backup(key,value);
+}
 export const personalKey=key=>key==='favorites'||/^bookmarks:\d+$/.test(key);
 const valid=(key,value)=>Array.isArray(value)&&(key==='favorites'?value.every(id=>Number.isSafeInteger(id)&&id>0):value.every(p=>p&&Number.isInteger(p.block)&&p.block>=0&&Number.isInteger(p.offset)&&p.offset>=0));
 const bounded=(promise,fallback)=>{let timer;return Promise.race([promise,new Promise(resolve=>timer=setTimeout(()=>resolve(fallback),1200))]).finally(()=>clearTimeout(timer));};
@@ -32,9 +39,9 @@ export function getPersonal(key,fallback=null){
 }
 export async function savePersonal(key,value){
  if(!personalKey(key)||!valid(key,value))throw Error('保存データの形式が正しくありません。');
- const before=local(key),known=memory.has(key)||valid(key,before.value)||valid(key,before.backup?.value);
+ const previous=getPersonal(key,[]),before=local(key),known=memory.has(key)||valid(key,before.value)||valid(key,before.backup?.value);
  if(!known){const copy=(await readBackups()).find(row=>row.key===key);if(valid(key,copy?.value))value=key==='favorites'?[...new Set([...copy.value,...value])]:[...new Map([...copy.value,...value].map(p=>[p.block+':'+p.offset,p])).values()];}
- memory.set(key,structuredClone(value));const localSaved=writeLocal(key,value),pending=backup(key,value);return localSaved||await pending;
+ memory.set(key,structuredClone(value));const localSaved=writeLocal(key,value),pending=backup(key,value);for(const fn of listeners)fn(key,previous,value);return localSaved||await pending;
 }
 export async function initPersonal(){
  const copies=await readBackups(),keys=new Set(copies.map(x=>x.key).filter(personalKey));let restored=0;

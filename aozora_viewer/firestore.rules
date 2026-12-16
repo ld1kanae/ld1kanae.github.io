@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/readerItems/{itemId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validItem() {
+        return (itemId.matches('f_[1-9][0-9]{0,15}') ||
+                itemId.matches('b_[1-9][0-9]{0,15}_(0|[1-9][0-9]{0,15})_(0|[1-9][0-9]{0,15})')) &&
+          request.resource.data.keys().hasAll(['present','token']) &&
+          request.resource.data.keys().hasOnly(['present','token']) &&
+          request.resource.data.present is bool &&
+          request.resource.data.token is string &&
+          request.resource.data.token.size() == 36;
+      }
+      allow read: if owner();
+      allow create, update: if owner() && validItem();
+      // Deletions are tombstones; physical deletion would allow stale migration to resurrect them.
+      allow delete: if false;
+    }
+  }
+}
