@@ -30,7 +30,7 @@
   <main id="stage">
     <article id="viewer" tabindex="0" aria-label="小説本文"></article>
     <div id="bookmarkMarkers" aria-hidden="true"></div>
-    <div class="state" id="state" role="status" aria-live="polite"><p>読み込んでいます…</p><button class="btn" id="startBtn">再読み込み</button></div>
+    <div class="state" id="state" role="status" aria-live="polite"><p style="font-size:24px;color:var(--ink, #222);letter-spacing:.06em">青空ビューワー</p><button class="btn" id="startBtn">再読み込み</button></div>
   </main>
   <footer id="readerFooter">
     <span class="pct" id="pct">0%</span>
@@ -92,7 +92,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
   (()=>{
-    const build='20261216-sync-5-name',key='aozora:boot-recovery';
+    const build='20261216-sync-5-name-startup',key='aozora:boot-recovery';
     let initialized=false,reloading=false;
     const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
     const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};
