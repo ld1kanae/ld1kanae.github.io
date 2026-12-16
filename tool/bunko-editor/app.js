@@ -36,14 +36,14 @@ function shortRouteId(id,items){
  const key=compactRouteId(id)
  if(!/^[a-f0-9]{32}$/.test(key))return id
  const others=items.filter(x=>x.id!==id).map(x=>compactRouteId(x.id))
- for(let n=8;n<=key.length;n++)if(!others.some(other=>other.startsWith(key.slice(0,n))))return key.slice(0,n)
+ for(let n=4;n<=key.length;n++)if(!others.some(other=>other.startsWith(key.slice(0,n))))return key.slice(0,n)
  return id
 }
 function resolveRouteId(value,items){
  if(!value)return null
  const exact=items.find(x=>x.id===value)
  if(exact)return exact
- if(!/^[a-f0-9]{8,32}$/i.test(value))return null
+ if(!/^[a-f0-9]{4,32}$/i.test(value))return null
  const matches=items.filter(x=>compactRouteId(x.id).startsWith(value.toLowerCase()))
  return matches.length===1?matches[0]:null
 }
@@ -57,11 +57,14 @@ function refreshPageTitle(){
 }
 function setRoute(mode=materialMode(),target=doc){
  const params=new URLSearchParams(location.search)
- for(const key of ['book','doc','view'])params.delete(key)
+ for(const key of ['book','doc','view','b','d','v'])params.delete(key)
  if(book){
-  params.set('book',shortRouteId(book.id,books))
-  if(target)params.set('doc',shortRouteId(target.id,book.docs))
-  params.set('view',mode)
+  params.set('b',shortRouteId(book.id,books))
+  if(target)params.set('d',shortRouteId(target.id,book.docs))
+  // Editing a chapter or reading a material is the default for its document type.
+  if(mode==='whole')params.set('v','w')
+  else if(mode==='code')params.set('v','c')
+  else if(mode==='preview'&&target?.kind==='story')params.set('v','p')
  }
  const search=params.toString(),url=location.pathname+(search?'?'+search:'')
  if(location.pathname+location.search!==url)window.history.replaceState(null,'',url)
@@ -82,12 +85,12 @@ function closeRead(){
 }
 function restoreRoute(){
  const params=new URLSearchParams(location.search)
- const bookKey=params.get('book'),docKey=params.get('doc')
+ const bookKey=params.get('b')??params.get('book'),docKey=params.get('d')??params.get('doc')
  const b=resolveRouteId(bookKey,books)
  if(!b||b.trashed){shelf();if(bookKey)toast('リンク先の本が見つかりません');return}
  const d=resolveRouteId(docKey,b.docs)
  if(docKey&&!d){shelf();toast('リンク先の話・資料が見つかりません');return}
- const mode=params.get('view')
+ const mode=({w:'whole',c:'code',p:'preview'})[params.get('v')]??params.get('view')
  enter(b,d)
  if(mode==='whole')actions.whole()
  else if(mode==='code'&&doc.kind!=='story')setCode(true)
