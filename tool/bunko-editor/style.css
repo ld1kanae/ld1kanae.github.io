@@ -361,3 +361,44 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #workspace .copy-icon svg{width:16px;height:16px}
 #mobileBar .copy-icon{min-width:36px;min-height:36px}
 #mobileBar .copy-icon svg{width:20px;height:20px}
+
+/* Mobile appearance: independent of the book and its synchronized content. */
+.mobile-theme{display:none}
+@media(max-width:900px){
+ .mobile-theme{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:32px}
+ .mobile-theme svg{width:19px;height:19px}
+ .mobile-theme .theme-sun{display:none}
+ :root[data-mobile-theme=dark] .mobile-theme .theme-moon{display:none}
+ :root[data-mobile-theme=dark] .mobile-theme .theme-sun{display:block}
+ :root[data-mobile-theme=dark]{
+  color-scheme:dark;
+  --bg:#17191c;--text:#e1e2e5;--dim:#a5aab2;--line:#383d44;
+  --surface:#23272d;--accent:#91c7ce;--dark-primary:#38656d;
+  background:var(--bg)
+ }
+ :root[data-mobile-theme=dark] :is(body,#home,#desk,article,#reader,dialog){background:var(--bg);color:var(--text)}
+ :root[data-mobile-theme=dark] :is(.wide,#reader footer button,#journal header,#drawer input.titleInput,#editorHead input.titleInput){background:var(--surface)}
+ :root[data-mobile-theme=dark] :is(input:not([type=checkbox]):not([type=range]),textarea,select){color:var(--text)}
+ :root[data-mobile-theme=dark] :is(input:not([type=checkbox]):not([type=range]),#content textarea){background:var(--bg)}
+ :root[data-mobile-theme=dark] #inputArea{background:var(--bg)}
+ :root[data-mobile-theme=dark] :is(button.primary,.btn.primary,.stack button.primary,.googleConnect,#install){background:var(--dark-primary);color:#fff;border-color:var(--dark-primary)}
+ :root[data-mobile-theme=dark] button.primary:hover{background:#477b84}
+ :root[data-mobile-theme=dark] :is(button:hover,button.on,button[aria-pressed=true],#codeToggle[aria-pressed=true]){background-color:#91c7ce20;color:var(--accent)}
+ :root[data-mobile-theme=dark] :is(button.primary:hover,.btn.primary:hover){color:#fff;background:#477b84}
+ :root[data-mobile-theme=dark] :is(#shade,dialog::backdrop){background:#0009}
+ :root[data-mobile-theme=dark] #toast{background:#2d373c;color:var(--text);border:1px solid var(--line)}
+ :root[data-mobile-theme=dark] :is(#pages rt,#workspace .output-area ruby rt){color:var(--dim)}
+ :root[data-mobile-theme=dark] :is(#materialView,#md)>svg rect{fill:var(--surface);stroke:var(--accent)}
+ :root[data-mobile-theme=dark] :is(#materialView,#md)>svg path{stroke:var(--accent)}
+ :root[data-mobile-theme=dark] :is(#materialView,#md)>svg text{fill:var(--text)}
+ :root[data-mobile-theme=dark] :is(.diary select,.diary section,.diary section svg){background:var(--surface);color:var(--text)}
+ :root[data-mobile-theme=dark] .diary .metric{background:var(--bg);color:var(--dim);box-shadow:none}
+ :root[data-mobile-theme=dark] .diary .metric strong{color:var(--accent)}
+ :root[data-mobile-theme=dark] :is(.diary output,.diary p,.diary .bars small){color:var(--dim)}
+ :root[data-mobile-theme=dark] .diary .date{border-color:var(--line)}
+ :root[data-mobile-theme=dark] .diary .bars:before{background-image:linear-gradient(var(--line) 1px,transparent 1px)}
+ :root[data-mobile-theme=dark] .card .deleteBook{color:#efaaa2}
+ :root[data-mobile-theme=dark] #seek::-webkit-slider-runnable-track{background:var(--line)}
+ :root[data-mobile-theme=dark] #seek::-moz-range-track{background:var(--line)}
+ :root[data-mobile-theme=dark] ::selection{background:#4a737d;color:#fff}
+}
