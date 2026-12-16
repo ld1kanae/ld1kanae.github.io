@@ -4,7 +4,7 @@ import * as drive from './drive.js?v=14'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
-import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark} from './reader.js?v=16'
+import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown} from './reader.js?v=17'
 import {delta,apply} from './history.js'
 import * as cloud from './cloud.js'
 
@@ -28,8 +28,9 @@ let books=[],book,doc,history,toastTimer,composing=false,before
 const device=localStorage.getItem('bunko:device')||uid()
 localStorage.setItem('bunko:device',device)
 const histories=new Map(),positions=new Map()
-let readerTarget=null
-function setRoute(mode='edit',target=doc){
+let readerTarget=null,materialRendered=null
+function materialMode(){return doc&&doc.kind!=='story'?$('workspace').classList.contains('code-open')?'code':'preview':'edit'}
+function setRoute(mode=materialMode(),target=doc){
  const params=new URLSearchParams(location.search)
  for(const key of ['book','doc','view'])params.delete(key)
  if(book){
@@ -41,6 +42,10 @@ function setRoute(mode='edit',target=doc){
  if(location.pathname+location.search!==url)window.history.replaceState(null,'',url)
 }
 function read(b,d,savePoint){
+ if(d&&d.kind!=='story'){
+  const target=b.docs.find(x=>x.id===d.id)
+  if(target&&b===book){select(target);return}
+ }
  renderReader(b,d,savePoint)
  readerTarget=d?.id||null
  setRoute(d?'preview':'whole',d||doc)
@@ -54,9 +59,10 @@ function restoreRoute(){
  if(!b){shelf();return}
  const d=b.docs.find(x=>x.id===params.get('doc'))
  const mode=params.get('view')
- enter(b,d,!mode)
+ enter(b,d)
  if(mode==='whole')actions.whole()
- else if(mode==='preview')actions.preview()
+ else if(mode==='code'&&doc.kind!=='story')setCode(true)
+ else if(mode==='preview'&&doc.kind==='story')actions.preview()
 }
 const story=b=>b.docs.filter(d=>d.kind==='story')
 const size=t=>Array.from(t.replace(/\n/g,'')).length
@@ -204,21 +210,23 @@ function shelf(){
 function stash(){
  if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop])
 }
-function enter(b,target,showPlot=true){
+function enter(b,target){
  setMenu(false)
  $('home').hidden=true;desk.hidden=false;book=b
- select(target||b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0],showPlot)
+ select(target||b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
  status(b,savedLabel(b))
 }
-function select(d,showPlot=true){
+function select(d){
  if(doc&&doc===d&&dirty()){
   setMenu(false)
-  if(showPlot&&d.kind==='plot'&&working.trim())read(book,viewDoc(d),mark)
+  if(doc.kind!=='story')setCode(false)
   return
  }
- if(doc&&!leave(()=>select(d,showPlot)))return
+ if(doc&&!leave(()=>select(d)))return
  stash();doc=d;setMenu(false)
  if(!$('reader').hidden)closeRead()
+ setCode(false,false)
+ materialRendered=null
  before=null
  localStorage.setItem('last:'+book.id,d.id)
  history=histories.get(d.id)||{undo:[],redo:[]};histories.set(d.id,history)
@@ -227,13 +235,35 @@ function select(d,showPlot=true){
  draft.setSelectionRange(a,b);draft.scrollTop=y
  lists();stats();out.scrollTop=out.scrollLeft=0
  setRoute()
- if(showPlot&&d.kind==='plot'&&d.text.trim())read(book,viewDoc(d),mark)
+}
+function setCode(open,route=true){
+ const enabled=!!(open&&doc&&doc.kind!=='story')
+ $('workspace').classList.toggle('code-open',enabled)
+ $('codeToggle').setAttribute('aria-pressed',String(enabled))
+ $('codeToggle').title=enabled?'コードを閉じる':'コードを表示'
+ $('codeToggle').setAttribute('aria-label',$('codeToggle').title)
+ if(!enabled&&document.activeElement===draft)draft.blur()
+ if(route)setRoute()
+}
+function updateMaterial(){
+ const target=$('materialView')
+ if(!doc||doc.kind==='story')return
+ if(materialRendered?.id===doc.id&&materialRendered.text===working)return
+ const top=materialRendered?.id===doc.id?target.scrollTop:0
+ if(working.trim())renderMarkdown(viewDoc(doc),target)
+ else{
+  const p=el('p','右上のコードボタンから内容を入力できます。','material-empty')
+  target.replaceChildren(p)
+ }
+ target.scrollTop=top
+ materialRendered={id:doc.id,text:working}
 }
 // Adapted from bunko-formatter.html: preview only, until 変換 is pressed.
 const inp=draft,out=$('outputArea'),optionBar=$('optionBar')
 let plain='',previewTimer
 function triggerConvert(){
  clearTimeout(previewTimer)
+ if(doc&&doc.kind!=='story')updateMaterial()
  if(!doc||doc.kind!=='story'||innerWidth<=900||!inp.value.trim()){
   out.innerHTML='<span class="placeholder-text">変換結果がここに表示されます</span>'
   plain='';$('pageCount').textContent='';return
@@ -404,8 +434,10 @@ function lists(){
   }
   $('lists').append(group)
  }
- $('workspace').classList.toggle('material',doc.kind!=='story')
- $('sourceLabel').textContent=doc.kind==='story'?'原文':kinds[doc.kind]
+ const material=doc.kind!=='story'
+ $('workspace').classList.toggle('material',material)
+ $('codeToggle').hidden=!material
+ $('sourceLabel').textContent=material?'コード':'原文'
  for(const button of document.querySelectorAll('#workspace [data-act="preview"]')){
   const label=doc.kind==='plot'?'図を見る':'プレビュー'
   const icon=button.querySelector('svg')
@@ -432,7 +464,7 @@ function manage(d){
  }
  const actions=[['名前を変更',()=>rename(d)],
  ['テキストを書き出す',()=>download(d.name+(d.kind==='story'?'.txt':'.md'),viewDoc(d).text,'text/plain')]]
- if(d.kind!=='story')actions.push(['資料を表示',()=>{setMenu(false);read(book,d,mark)}])
+ if(d.kind!=='story')actions.push(['資料を表示',()=>select(d)])
  if(i)actions.push(['上へ移動',()=>move(i-1)])
  if(i<list.length-1)actions.push(['下へ移動',()=>move(i+1)])
  if(list.length>1||d.kind!=='story')actions.push(['削除',()=>{
@@ -742,8 +774,8 @@ async function receiveChatgpt(b){
    return
   }
   if(book===b){
-   const plot=added.find(d=>d.kind==='plot')
-   if(plot&&!dirty()&&!saving&&!composing)select(plot)
+   const material=added.find(d=>d.kind==='plot')||added[0]
+   if(material&&!dirty()&&!saving&&!composing)select(material)
    else lists()
   }
   toast(added.length+' 件を取り込みました'+warning)
@@ -779,6 +811,7 @@ const actions={
  journal:()=>journal(books),
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
  save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,
+ code:()=>{if(doc&&doc.kind!=='story')setCode(!$('workspace').classList.contains('code-open'))},
  menu:()=>setMenu(!desk.classList.contains('open')),
  renameBook:()=>ask('書名を変更',book.name,name=>{book.name=name;save();lists()}),
  manage:()=>manage(doc),undo:()=>travel('undo'),redo:()=>travel('redo'),
@@ -795,7 +828,7 @@ const actions={
   book.prompt=$('request').value;save();modal.close()
  },
  more:()=>choices('メニュー',[['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
- whole:()=>{setMenu(false);read(viewBook(),null,(_,point)=>mark(book,dirty()&&point?.id===doc.id?{...point,context:''}:point))},preview:()=>read(book,doc.kind==='story'?{...doc,text:convert(working,book.opts)}:viewDoc(doc),mark),closeRead,
+ whole:()=>{setMenu(false);read(viewBook(),null,(_,point)=>mark(book,dirty()&&point?.id===doc.id?{...point,context:''}:point))},preview:()=>{if(doc.kind==='story')read(book,{...doc,text:convert(working,book.opts)},mark);else setCode(false)},closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(viewBook()))
 }
@@ -896,9 +929,11 @@ function receive(remote){
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
   const previewId=!$('reader').hidden&&$('reader').dataset.mode==='single'?readerTarget:null
+   const wasCode=doc.id===d.id&&$('workspace').classList.contains('code-open')
   if(modal.open&&!['端末間の同期','同期設定','Google Drive'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
-  book=remote;select(d,false)
+  book=remote;select(d)
+   if(wasCode&&doc.kind!=='story')setCode(true)
   if(reading)actions.whole()
   else if(previewId){
    const target=remote.docs.find(x=>x.id===previewId)
