@@ -1,18 +1,31 @@
+import {zoom} from './zoom.js'
 import {rubyRenderer} from './formatter.js'
 import {centerPoint,pointRect} from '../../aozora_viewer/reader-points.js'
 
 const $=id=>document.getElementById(id)
 const pages=$('pages'),toc=$('toc'),desk=$('desk')
 let blocks,paragraphs,chapters,book,whole,savePoint,timer,refreshTimer
-const baseSize=innerWidth<=640?16:14.4
-let font=Number(localStorage.getItem('bunko:font'))||baseSize
+const readingZoom=zoom('bunko:readingScale','#readingZoom',true)
+function applySize(step=0){
+ const font=(innerWidth<=640?16:14.4)*readingZoom.update(step)
+ pages.style.fontSize=font+'px'
+ pages.style.setProperty('--reader-size',font+'px')
+}
+function resizeText(step){
+ const point=current()
+ applySize(step)
+ restore(point);lastScroll=pages.scrollLeft;progress()
+}
+matchMedia('(max-width:640px)').addEventListener('change',()=>{
+ if(book&&!pages.hidden)resizeText(0)
+})
 let ruby=localStorage.getItem('bunko:ruby')!=='off'
 let lastScroll=0,moved=false
 function current(){
- if(!whole||!blocks.length)return null
- if(!pages.scrollLeft)return pages.scrollWidth<=pages.clientWidth?book.mark:null
+ if(!blocks.length)return null
+ if(!pages.scrollLeft)return whole&&pages.scrollWidth<=pages.clientWidth?book.mark:null
  const point=centerPoint(pages,paragraphs,blocks)
- if(!point)return book.mark
+ if(!point)return whole?book.mark:null
  const b=blocks[point.block]
  return {id:b.id,line:b.line,offset:point.offset,context:b.text.slice(point.offset,point.offset+32)}
 }
@@ -73,9 +86,7 @@ pages.onwheel=e=>{
 toc.onchange=()=>{const h=chapters[toc.selectedIndex];pages.scrollLeft+=h.getBoundingClientRect().right-pages.getBoundingClientRect().right+22}
 function draw(items,mark){
  const rubyLine=rubyRenderer(book.dict,ruby)
- pages.style.fontSize=font+'px'
- pages.style.setProperty('--reader-size',font+'px')
- $('zoomVal').textContent=Math.round(font/baseSize*100)+'%'
+ applySize()
  pages.replaceChildren();toc.replaceChildren();blocks=[];paragraphs=[];chapters=[]
  if(whole){
   const title=document.createElement('h1');title.textContent=book.name;pages.append(title)
@@ -157,7 +168,7 @@ export function read(b,d,save){
  desk.classList.remove('open')
  desk.classList.toggle('split',!!note&&innerWidth>900)
  $('reader').dataset.mode=whole?'whole':'single';$('reader').hidden=false;pages.hidden=!!note;$('md').hidden=!note
- wake();$('zoomVal').hidden=!!note
+ wake();$('readingZoom').hidden=!!note
  toc.hidden=!!note
  for(const el of document.querySelectorAll('#reader footer,#reader [data-act=ruby],#reader [data-act=smaller],#reader [data-act=larger]'))el.hidden=!!note
  if(note){items=[];return markdown(d)}
@@ -178,12 +189,11 @@ export function adjust(action){
  }
  if(action==='next'||action==='prev'){pages.scrollBy({left:pages.clientWidth*.85*(action==='next'?-1:1),behavior:'smooth'});return}
  remember()
- const mark=current(),ratio=pages.scrollLeft/Math.max(1,pages.scrollWidth-pages.clientWidth)
+ if(action==='larger'||action==='smaller')return resizeText(action==='larger'?1:-1)
+ const mark=current()
  if(action==='ruby')ruby=!ruby
- else font=Math.min(36,Math.max(12,font+(action==='larger'?2:-2)))
- localStorage.setItem('bunko:font',String(font))
  localStorage.setItem('bunko:ruby',ruby?'on':'off')
- draw(items,mark);if(!whole)pages.scrollLeft=ratio*(pages.scrollWidth-pages.clientWidth)
+ draw(items,mark)
 }
 addEventListener('pagehide',remember)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)remember()})

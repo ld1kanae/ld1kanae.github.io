@@ -50,7 +50,7 @@
 </script>
 <link rel="manifest" href="bunko-editor/manifest.webmanifest?v=9">
 <link rel="icon" href="bunko-editor/book.svg">
-<link rel="stylesheet" href="bunko-editor/style.css?v=13">
+<link rel="stylesheet" href="bunko-editor/style.css?v=14">
 </head>
 <body>
 <section id="home">
@@ -118,11 +118,13 @@
   <div class="panel">
     <div class="panel-header">
       <span class="panel-label" id="sourceLabel">原文</span><small id="rawCount"></small><i></i>
+      <div class="zoom writingZoom" role="group" aria-label="執筆文字サイズ"><button aria-label="文字を小さく">−</button><span aria-live="polite">100%</span><button aria-label="文字を大きく">＋</button></div>
       <button class="copy-btn" data-act="preview">プレビュー</button>
       <button class="copy-btn" data-target="input" data-act="copy">コピー</button>
     </div>
     <div class="panel-body" id="paper">
       <textarea id="inputArea" aria-label="原文" autocomplete="off" spellcheck="false" placeholder="ここに原文を入力してください…"></textarea>
+      <div class="zoom writingZoom" role="group" aria-label="執筆文字サイズ"><button aria-label="文字を小さく">−</button><span aria-live="polite">100%</span><button aria-label="文字を大きく">＋</button></div>
       <button id="preview" data-act="preview" data-icon="book" class="primary">プレビュー</button>
     </div>
   </div>
@@ -144,7 +146,7 @@
 <footer id="mobileBar"><small id="count"></small><small id="mobileStatus"></small><i></i><button data-act="copy">全文コピー</button><button data-act="format">変換</button><button data-act="options" title="変換設定" data-icon="settings"></button></footer>
 </article>
 <section id="reader" hidden>
-<header><button data-act="closeRead" data-icon="left">戻る</button><select id="toc" aria-label="目次"></select><i></i><button data-act="ruby">ルビ</button><button data-act="smaller" title="文字を小さく">−</button><small id="zoomVal">100%</small><button data-act="larger" title="文字を大きく">＋</button></header>
+<header><button data-act="closeRead" data-icon="left">戻る</button><select id="toc" aria-label="目次"></select><i></i><button data-act="ruby">ルビ</button><div id="readingZoom" class="zoom" role="group" aria-label="読書文字サイズ"><button data-act="smaller" aria-label="文字を小さく">−</button><span id="zoomVal" aria-live="polite">100%</span><button data-act="larger" aria-label="文字を大きく">＋</button></div></header>
 <div id="pages" tabindex="0"></div>
 <div id="md" hidden></div>
 <footer><small id="progress"></small><button data-act="next" title="次へ">«</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="読む位置"><button data-act="prev" title="前へ">»</button><button data-act="first" title="最初に戻る">↦</button></footer>
@@ -169,5 +171,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=13"></script>
+<script type="module" src="bunko-editor/app.js?v=14"></script>
 </body></html>

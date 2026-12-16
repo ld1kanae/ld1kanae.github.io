@@ -284,3 +284,17 @@ footer button{font-size:13px}
 .card .deleteBook{color:#a34339}
 .card .row{flex-wrap:wrap;gap:3px}
 .card .row button{padding-inline:6px}
+
+.zoom{display:flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg);touch-action:manipulation}
+.zoom button,#reader header .zoom button{width:26px;height:28px;font-size:12px;border:0;padding:0;background:transparent;color:var(--dim);border-radius:0;touch-action:manipulation}
+.zoom button:enabled:hover,#reader header .zoom button:enabled:hover{color:var(--accent);background:var(--surface)}
+.zoom span,#reader #zoomVal{font-size:10px;min-width:32px;text-align:center;color:var(--dim);font-variant-numeric:tabular-nums}
+#paper .writingZoom{display:none}
+@media(max-width:900px){
+ #paper .writingZoom{display:flex;position:absolute;bottom:14px;left:14px;box-shadow:0 2px 10px #25434a16}
+ #paper .writingZoom button{width:34px;height:34px;font-size:16px}
+}
+@media(max-width:640px){
+ #reader header .zoom button{width:24px}
+ #reader #zoomVal{min-width:28px}
+}
