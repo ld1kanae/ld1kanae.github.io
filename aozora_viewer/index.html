@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="青空文庫の旧仮名遣いを現代仮名遣いで表示する読書ツール。">
   <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="青空ビューワー">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>青空ビューワー</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -68,6 +73,11 @@
     <div class="dialog-head"><h2 id="settingsTitle">読書設定</h2><button class="close" id="closeSettings" aria-label="設定を閉じる">×</button></div>
     <label class="setting-row"><span>ルビを表示</span><input id="rubyToggle" type="checkbox" checked></label>
     <p class="muted">設定はこの端末に保存されます。</p>
+    <details><summary>スマートフォンにアプリを追加</summary>
+      <p class="muted">iPhone / iPad：Safariの共有メニューから「ホーム画面に追加」を選択します。「Webアプリとして開く」が表示される場合は有効にしてください。</p>
+      <p class="muted">Android：Chromeのメニューから「アプリをインストール」または「ホーム画面に追加」を選択します。</p>
+      <p class="muted">ホーム画面の青空アイコンから起動し、同じアカウントでログインするとお気に入り・栞を同期できます。</p>
+    </details>
     <h3>端末間同期</h3>
     <p class="muted" id="syncStatus" role="status">未ログイン（端末内に保存）</p>
     <div class="data-actions"><button class="btn" id="syncLogin">Googleでログイン</button><button class="btn" id="syncRetry">同期を再試行</button></div>
@@ -82,7 +92,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
   (()=>{
-    const build='20261216-sync-2',key='aozora:boot-recovery';
+    const build='20261216-sync-3',key='aozora:boot-recovery';
     let initialized=false,reloading=false;
     const attempted=()=>{try{return !!sessionStorage.getItem(key);}catch{return new URL(location.href).searchParams.has('_recover');}};
     const status=(text,retry)=>{const el=document.getElementById('state');if(!el)return;el.hidden=false;el.replaceChildren();const p=document.createElement('p');p.textContent=text;const button=document.createElement('button');button.className='btn';button.textContent='再読み込み';button.onclick=retry;el.append(p,button);};
