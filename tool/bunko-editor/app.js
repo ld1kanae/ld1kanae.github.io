@@ -682,9 +682,22 @@ function driveStatus(value,error){
  const line=$('driveStatus')
  if(line)line.textContent=value||'端末に保存'
 }
-let firebaseState=''
+let firebaseState='',manualSyncRequested=false
+function syncNow(){
+ if(!fb.account())return toast('Firebase未接続です。左メニューの同期設定から接続してください')
+ if(!fb.connected())return toast('Firebaseに接続できていません。通信状態を確認してください')
+ if(saving||pending||failures.size)return toast('保存状態を確認してから同期してください')
+ if(manualSyncRequested||firebaseState==='同期中')return toast('Firebase同期中です')
+ manualSyncRequested=true
+ toast(dirty()?'保存済みの原稿を同期します（未保存の変更は含みません）':'Firebase同期を開始しました')
+ try{fb.sync()}catch(e){manualSyncRequested=false;report(e)}
+}
 function firebaseStatus(s){
  firebaseState=s;syncState()
+ if(manualSyncRequested&&(s==='同期済み'||s==='オフライン'||s==='未接続'||s.startsWith('同期失敗')||s==='同期データを読み込めません')){
+  manualSyncRequested=false
+  toast(s==='同期済み'?'Firebase同期済み':s)
+ }
  if($('fbState'))$('fbState').textContent=s
  if(modal.open&&$('caption').textContent==='同期設定'&&!!$('fbLogout')!==!!fb.account())configDialog()
 }
@@ -942,7 +955,7 @@ function sendDialog(){
 const actions={
  journal:()=>journal(books),
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
- save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,
+ save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,syncNow,
  find:openFind,findClose:()=>closeFind(true),findPrev:()=>stepFind(-1),findNext:()=>stepFind(1),replaceOne:()=>replaceFound(),replaceAll:()=>replaceFound(true),
  code:()=>{if(doc&&doc.kind!=='story')setCode(!$('workspace').classList.contains('code-open'))},
  menu:()=>setMenu(!desk.classList.contains('open')),
@@ -1011,12 +1024,12 @@ function syncState(message){
  }
  const on=cloud.connected()
  const label=on?'直接接続中':fb.account()?'Firebase同期':'同期設定'
- for(const button of document.querySelectorAll('[data-act=cloud]')){
-  if(button.id==='editorSync'){
-   button.title=label+'を開く'
-   button.setAttribute('aria-label',button.title)
-  }else button.textContent=label
- }
+ for(const button of document.querySelectorAll('[data-act=cloud]'))button.textContent=label
+ const syncButton=$('editorSync')
+ const state=fb.account()?firebaseState||'接続中':'未接続'
+ syncButton.title='今すぐFirebase同期（'+state+'）'
+ syncButton.setAttribute('aria-label',syncButton.title)
+ syncButton.setAttribute('aria-busy',String(state==='同期中'))
  if(book)status(book,savedLabel(book))
 }
 function receive(remote){
