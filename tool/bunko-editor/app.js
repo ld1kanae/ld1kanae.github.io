@@ -1,10 +1,10 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js'
-import * as drive from './drive.js?v=13'
+import * as drive from './drive.js?v=14'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
-import {read,closeRead,adjust,refresh,remoteMark} from './reader.js?v=15'
+import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark} from './reader.js?v=16'
 import {delta,apply} from './history.js'
 import * as cloud from './cloud.js'
 
@@ -28,6 +28,36 @@ let books=[],book,doc,history,toastTimer,composing=false,before
 const device=localStorage.getItem('bunko:device')||uid()
 localStorage.setItem('bunko:device',device)
 const histories=new Map(),positions=new Map()
+let readerTarget=null
+function setRoute(mode='edit',target=doc){
+ const params=new URLSearchParams(location.search)
+ for(const key of ['book','doc','view'])params.delete(key)
+ if(book){
+  params.set('book',book.id)
+  if(target)params.set('doc',target.id)
+  params.set('view',mode)
+ }
+ const search=params.toString(),url=location.pathname+(search?'?'+search:'')
+ if(location.pathname+location.search!==url)window.history.replaceState(null,'',url)
+}
+function read(b,d,savePoint){
+ renderReader(b,d,savePoint)
+ readerTarget=d?.id||null
+ setRoute(d?'preview':'whole',d||doc)
+}
+function closeRead(){
+ hideReader();readerTarget=null;setRoute()
+}
+function restoreRoute(){
+ const params=new URLSearchParams(location.search)
+ const b=books.find(x=>x.id===params.get('book')&&!x.trashed)
+ if(!b){shelf();return}
+ const d=b.docs.find(x=>x.id===params.get('doc'))
+ const mode=params.get('view')
+ enter(b,d,!mode)
+ if(mode==='whole')actions.whole()
+ else if(mode==='preview')actions.preview()
+}
 const story=b=>b.docs.filter(d=>d.kind==='story')
 const size=t=>Array.from(t.replace(/\n/g,'')).length
 const makeDoc=(name,kind='story',text='')=>({id:uid(),name,kind,text})
@@ -151,6 +181,7 @@ function shelf(){
  setMenu(false)
  if(!$('reader').hidden)closeRead()
  stash();desk.hidden=true;$('home').hidden=false;book=doc=null
+ setRoute()
  const s=$('shelf');s.replaceChildren()
  const trash=$('trashList');trash.replaceChildren()
  const count=books.filter(b=>b.trashed).length
@@ -173,10 +204,10 @@ function shelf(){
 function stash(){
  if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop])
 }
-function enter(b){
+function enter(b,target,showPlot=true){
  setMenu(false)
  $('home').hidden=true;desk.hidden=false;book=b
- select(b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
+ select(target||b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0],showPlot)
  status(b,savedLabel(b))
 }
 function select(d,showPlot=true){
@@ -195,6 +226,7 @@ function select(d,showPlot=true){
  const [a,b,y]=positions.get(d.id)||[0,0,0]
  draft.setSelectionRange(a,b);draft.scrollTop=y
  lists();stats();out.scrollTop=out.scrollLeft=0
+ setRoute()
  if(showPlot&&d.kind==='plot'&&d.text.trim())read(book,viewDoc(d),mark)
 }
 // Adapted from bunko-formatter.html: preview only, until 変換 is pressed.
@@ -848,7 +880,7 @@ function receive(remote){
    const active=conflict.docs[b.docs.indexOf(doc)]
    active.text=draft.value
    if(!$('reader').hidden)closeRead()
-   book=conflict;doc=active;histories.set(active.id,history);lists()
+   book=conflict;doc=active;histories.set(active.id,history);lists();setRoute()
   }
   books.push(conflict);save(conflict);toast('両方で編集されたため、端末の原稿を別の本にも残しました')
  }
@@ -863,10 +895,16 @@ function receive(remote){
   }else{
   const d=remote.docs.find(x=>x.id===doc.id)||story(remote)[0]
   const reading=!$('reader').hidden&&$('reader').dataset.mode==='whole'
-  const viewingPlot=!$('reader').hidden&&$('reader').dataset.mode==='single'&&doc.kind==='plot'
+  const previewId=!$('reader').hidden&&$('reader').dataset.mode==='single'?readerTarget:null
   if(modal.open&&!['端末間の同期','同期設定','Google Drive'].includes($('caption').textContent))modal.close()
   if(!$('reader').hidden)closeRead()
-  book=remote;select(d,viewingPlot);if(reading)read(book,null,mark)
+  book=remote;select(d,false)
+  if(reading)actions.whole()
+  else if(previewId){
+   const target=remote.docs.find(x=>x.id===previewId)
+   if(target===doc)actions.preview()
+   else if(target)read(book,target,mark)
+  }
   }
  }
  store(remote,null,stale);fb.schedule(remote)
@@ -882,7 +920,7 @@ const callbacks={
 }
 const resumeLogin=drive.redirectResult()
 async function start(){
- try{books=await loadBooks(histories);shelf()}catch{alert('保存領域を開けませんでした');return}
+ try{books=await loadBooks(histories);restoreRoute()}catch{alert('保存領域を開けませんでした');return}
  for(const b of books){
   for(const key of ['owner','dirty','base','markDirty'])delete b[key]
  }
