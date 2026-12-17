@@ -4,7 +4,7 @@ import * as drive from './drive.js?v=16'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
-import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown} from './reader.js?v=17'
+import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown} from './reader.js?v=18'
 import {delta,apply} from './history.js'
 import * as cloud from './cloud.js'
 
