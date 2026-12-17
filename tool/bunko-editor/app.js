@@ -8,7 +8,7 @@ import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark,r
 import {delta,apply} from './history.js'
 import * as cloud from './cloud.js'
 
-import {setupWritingZoom} from './zoom.js'
+import {setupWritingZoom} from './zoom.js?v=2'
 setupWritingZoom()
 const $=id=>document.getElementById(id)
 const uid=()=>crypto.randomUUID()
@@ -278,7 +278,7 @@ function shelf(){
  }
 }
 function stash(){
- if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop])
+ if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop,draft.scrollLeft])
 }
 function enter(b,target){
  setMenu(false)
@@ -302,9 +302,10 @@ function select(d){
  localStorage.setItem('last:'+book.id,d.id)
  history=histories.get(d.id)||{undo:[],redo:[]};histories.set(d.id,history)
  draft.value=working=d.text
- const [a,b,y]=positions.get(d.id)||[0,0,0]
- draft.setSelectionRange(a,b);draft.scrollTop=y
- lists();stats();out.scrollTop=out.scrollLeft=0
+ const [a,b,y,x=0]=positions.get(d.id)||[0,0,0,0]
+ lists()
+ draft.setSelectionRange(a,b);restoreDraftScroll(y,x)
+ stats();out.scrollTop=out.scrollLeft=0
  setRoute()
 }
 function setCode(open,route=true){
@@ -380,6 +381,44 @@ $('dictBtn').onclick=()=>{
  }
  $('dk').focus()
 }
+// The manuscript uses one native textarea in both writing modes.
+const draftModeKey='bunko:draftVertical'
+let draftVertical=false
+try{draftVertical=localStorage.getItem(draftModeKey)==='true'}catch{}
+function restoreDraftScroll(y=0,x=0){
+ draft.scrollTop=y;draft.scrollLeft=x
+}
+function applyDraftMode(){
+ const material=doc?.kind!=='story'
+ const vertical=!material&&draftVertical
+ $('workspace').classList.toggle('draft-vertical',vertical)
+ draft.setAttribute('aria-label',vertical?'原文（縦書き）':'原文')
+ for(const button of document.querySelectorAll('[data-act=draftMode]')){
+  button.hidden=material
+  button.setAttribute('aria-pressed',String(vertical))
+  button.title=vertical?'横書き執筆に切り替え':'縦書き執筆に切り替え'
+  button.setAttribute('aria-label',button.title)
+ }
+}
+function toggleDraftMode(){
+ if(doc?.kind!=='story'||composing)return
+ const start=draft.selectionStart,end=draft.selectionEnd,direction=draft.selectionDirection
+ draftVertical=!draftVertical
+ try{localStorage.setItem(draftModeKey,String(draftVertical))}catch{}
+ applyDraftMode()
+ restoreDraftScroll()
+ draft.setSelectionRange(start,end,direction)
+ scrollToFind(start,end)
+}
+draft.addEventListener('wheel',e=>{
+ if(!draftVertical||doc?.kind!=='story'||e.ctrlKey||e.metaKey||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return
+ if(draft.scrollWidth<=draft.clientWidth)return
+ e.preventDefault()
+ draft.scrollLeft-=e.deltaY*(e.deltaMode===1?parseFloat(getComputedStyle(draft).lineHeight)||24:e.deltaMode===2?draft.clientWidth:1)
+},{passive:false})
+// Keep the native caret and selection when a mouse switches layout.
+for(const button of document.querySelectorAll('[data-act=draftMode]'))button.addEventListener('mousedown',e=>e.preventDefault())
+
 let isTate = true;
 function applyWritingMode() {
   out.classList.toggle('tategaki', isTate);
@@ -508,6 +547,7 @@ function lists(){
  }
  const material=doc.kind!=='story'
  $('workspace').classList.toggle('material',material)
+ applyDraftMode()
  $('codeToggle').hidden=!material
  $('sourceLabel').textContent=material?'コード':'原文'
  for(const button of document.querySelectorAll('#workspace [data-act="preview"]')){
@@ -549,7 +589,7 @@ function stats(){
  $('rawCount').textContent=$('count').textContent=size(working).toLocaleString()+' 字'
  for(const key of ['undo','redo'])document.querySelector('[data-act='+key+']').disabled=!history[key].length
 }
-const snap=()=>[working,draft.selectionStart,draft.selectionEnd,draft.scrollTop]
+const snap=()=>[working,draft.selectionStart,draft.selectionEnd,draft.scrollTop,draft.scrollLeft]
 function record(state){
  if(state[0]===draft.value)return
  history.undo.push(delta([draft.value],state));if(history.undo.length>60)history.undo.shift()
@@ -563,9 +603,9 @@ function changed(){
 function travel(key){
  if(composing||!history[key].length)return
  const state=snap()
- const [text,a,b,y]=apply(state[0],history[key].pop())
+ const [text,a,b,y,x=0]=apply(state[0],history[key].pop())
  history[key==='undo'?'redo':'undo'].push(delta([text],state))
- draft.value=text;draft.setSelectionRange(a,b);draft.scrollTop=y;changed()
+ draft.value=text;draft.setSelectionRange(a,b);restoreDraftScroll(y,x);changed()
 }
 draft.oncompositionstart=()=>{before=snap();composing=true}
 draft.oncompositionend=()=>{composing=false;record(before);before=null;queueMicrotask(drain)}
@@ -606,16 +646,20 @@ function paintFind(){
 function scrollToFind(start,end){
  // Mirror the textarea's wrapping to locate the selected text without changing it.
  const style=getComputedStyle(draft),mirror=document.createElement('div')
+ const vertical=style.writingMode==='vertical-rl'
  Object.assign(mirror.style,{position:'fixed',left:'-100000px',top:'0',visibility:'hidden',pointerEvents:'none',
-  width:draft.clientWidth+'px',height:'auto',boxSizing:'border-box',whiteSpace:'pre-wrap',overflowWrap:'break-word',overflow:'hidden'})
- for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','fontStretch','lineHeight','letterSpacing','wordSpacing','tabSize','paddingTop','paddingRight','paddingBottom','paddingLeft','wordBreak','lineBreak','textIndent','textAlign'])mirror.style[key]=style[key]
+  width:draft.clientWidth+'px',height:vertical?draft.clientHeight+'px':'auto',boxSizing:'border-box',whiteSpace:'pre-wrap',overflowWrap:'break-word',overflow:'hidden'})
+ for(const key of ['writingMode','textOrientation','direction','fontFamily','fontSize','fontWeight','fontStyle','fontStretch','lineHeight','letterSpacing','wordSpacing','tabSize','paddingTop','paddingRight','paddingBottom','paddingLeft','wordBreak','lineBreak','textIndent','textAlign','overflowWrap'])mirror.style[key]=style[key]
  mirror.append(document.createTextNode(working.slice(0,start)))
  const marker=document.createElement('span');marker.textContent=working.slice(start,end)||'\u200b'
  mirror.append(marker,document.createTextNode(working.slice(end)||'\u200b'))
  document.body.append(mirror)
  const bounds=marker.getBoundingClientRect(),base=mirror.getBoundingClientRect(),top=bounds.top-base.top,bottom=bounds.bottom-base.top
  mirror.remove()
- if(top<draft.scrollTop||bottom>draft.scrollTop+draft.clientHeight)draft.scrollTop=Math.max(0,top-draft.clientHeight*.35)
+ if(vertical){
+  const near=base.right-bounds.right,far=base.right-bounds.left,offset=-draft.scrollLeft
+  if(near<offset||far>offset+draft.clientWidth)draft.scrollLeft=-Math.max(0,near-draft.clientWidth*.35)
+ }else if(top<draft.scrollTop||bottom>draft.scrollTop+draft.clientHeight)draft.scrollTop=Math.max(0,top-draft.clientHeight*.35)
 }
 function showFind(index,focus=false){
  if(!findHits.length)return
@@ -657,13 +701,13 @@ function replaceFound(all=false){
   // Split/join is literal; '$&' and '$1' must not expand.
   draft.value=working.split(query).join(replacement)
   draft.setSelectionRange(Math.min(state[1],draft.value.length),Math.min(state[1],draft.value.length))
-  draft.scrollTop=state[3];record(state);updateFind()
+  restoreDraftScroll(state[3],state[4]);record(state);updateFind()
   toast(hits.length+' 件を置換しました')
  }else{
   const previous=findHits[findIndex],start=hits.includes(previous)?previous:hits.find(p=>p>=draft.selectionStart)??hits[0]
   draft.value=working.slice(0,start)+replacement+working.slice(start+query.length)
   const end=start+replacement.length
-  draft.setSelectionRange(end,end);draft.scrollTop=state[3]
+  draft.setSelectionRange(end,end);restoreDraftScroll(state[3],state[4])
   record(state);updateFind(end)
   if(findHits.length)showFind(findIndex,true)
   else draft.focus({preventScroll:true})
@@ -1093,7 +1137,7 @@ function sendDialog(){
 const actions={
  journal:()=>journal(books),
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
- save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,syncNow,
+ save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,syncNow,draftMode:toggleDraftMode,
  find:openFind,findClose:()=>closeFind(true),findPrev:()=>stepFind(-1),findNext:()=>stepFind(1),replaceOne:()=>replaceFound(),replaceAll:()=>replaceFound(true),
  code:()=>{if(doc&&doc.kind!=='story')setCode(!$('workspace').classList.contains('code-open'))},
  menu:()=>setMenu(!desk.classList.contains('open')),
@@ -1103,7 +1147,7 @@ const actions={
  format:()=>{
   const state=snap(),text=convert(working,book.opts)
   if(text===working)return toast('変換する箇所はありません')
-  draft.value=text;draft.scrollTop=state[3];record(state);triggerConvert();toast('一話分を変換しました')
+  draft.value=text;restoreDraftScroll(state[3],state[4]);record(state);triggerConvert();toast('一話分を変換しました')
  },
  options,saveSettings,send:sendDialog,
  projectSave:()=>{
