@@ -160,7 +160,7 @@ async function manualSave(){
  saving=false
  if(failures.has(b.id)){d.text=prior;rollback()}
  status(b,savedLabel(b))
- if(!failures.has(b.id))toast(fb.account()&&fb.saved(b)?'保存・同期済み':fb.settings()?savedLabel(b):'端末に保存しました')
+ if(!failures.has(b.id))toast(savedLabel(b))
  drain()
  return !failures.has(b.id)&&!dirty()&&b===book
 }
@@ -179,7 +179,7 @@ function leave(next){
  return false
 }
 
-function savedLabel(b){
+function firebaseSavedLabel(b){
  if(failures.has(b.id))return '保存失敗'
  if(b===book&&saving)return '保存中…'
  const unsaved=b===book&&dirty()
@@ -199,17 +199,28 @@ function savedLabel(b){
  if(!cloud.connected())return '保存済・Firebase未設定'
  return cloud.waiting(b)?'同期中':'接続中'
 }
+function savedLabel(b){
+ const base=firebaseSavedLabel(b)
+ if(!drive.clientID()||failures.has(b.id)||b===book&&saving)return base
+ const state=driveBookState(b)
+ if(state==='Drive同期済')return fb.account()&&fb.saved(b)&&!dirty()?base:base+' / '+state
+ return base.replace('保存・同期済','保存・Firebase同期済').replace('保存分同期済','保存分Firebase同期済')+' / '+state
+}
 function updateSyncButton(){
  const button=$('editorSync')
  if(!button)return
  const unsynced=books.some(b=>!fb.saved(b))
  const issue=firebaseState.startsWith('同期失敗')
  const configured=!!fb.settings()
- const busy=fb.busy()||manualSyncRequested||firebaseState==='接続中'
- const retry=(unsynced||issue)&&fb.retryable()&&!busy&&!saving&&!pending&&!failures.size
+ const fbBusy=fb.busy()||manualSyncRequested||firebaseState==='接続中'
+ const driveBusy=driveChecking||driveCheckRequested&&driveSafe()
+ const busy=fbBusy||driveBusy
+ const fbRetry=(unsynced||issue)&&fb.retryable()&&!fbBusy
+ const driveRetry=drive.driveReady()&&books.some(b=>!driveAlignedWith(b))&&!driveBusy&&driveSafe()
+ const retry=(fbRetry||driveRetry)&&!busy&&!saving&&!pending&&!failures.size
  button.disabled=!retry
- button.dataset.syncState=retry?'retry':busy?'busy':configured&&(unsynced||issue)?'unavailable':'idle'
- const label=retry?'保存済みデータをFirebaseと同期':!configured?'Firebase未設定':!fb.account()?'Firebase未接続':busy?'Firebase同期中':issue?'Firebase同期失敗':unsynced?'Firebase同期未完了（接続待ち）':'Firebase同期済み'
+ button.dataset.syncState=retry?'retry':busy?'busy':configured&&(unsynced||issue)||drive.clientID()&&books.some(b=>!driveAlignedWith(b))?'unavailable':'idle'
+ const label=retry?'保存済みデータを同期・再比較':busy?'クラウド同期中':drive.clientID()&&books.some(b=>!driveAlignedWith(b))?'Drive未同期':!configured?'Firebase未設定':!fb.account()?'Firebase未接続':issue?'Firebase同期失敗':unsynced?'Firebase同期未完了（接続待ち）':'同期済み'
  button.title=label;button.setAttribute('aria-label',label)
  button.setAttribute('aria-busy',String(busy))
 }
@@ -223,7 +234,7 @@ function save(b=book,edit,removed){
  b.at=Date.now();b.rev=uid()
  b.clock??={};b.clock[device]=(b.clock[device]||0)+1
  return store(b,edit,removed).then(()=>{
-  if(!failures.has(b.id)&&books.includes(b)){cloud.schedule(b);fb.schedule(b)}
+  if(!failures.has(b.id)&&books.includes(b)){cloud.schedule(b);fb.schedule(b);queueDriveSave(b)}
  })
 }
 function mark(b,point){
@@ -755,7 +766,7 @@ function fresh(raw){
 }
 function report(e){toast(e.message||String(e))}
 let driveState='',driveCheckRequested=false,driveChecking=false
-const declinedDrive=new Map()
+const declinedDrive=new Map(),driveAligned=new Map(),drivePending=new Map()
 // Compare manuscript content rather than serialization order or sync-only metadata.
 function canonicalContent(value){
  if(Array.isArray(value))return value.map(canonicalContent)
@@ -771,6 +782,26 @@ function bookContent(b){
  })))
  return JSON.stringify({name:b.name,docs,trashed:!!b.trashed})
 }
+// A successful comparison or upload establishes the last known Drive content.
+function driveAlignedWith(b){return driveAligned.get(b.id)===bookContent(b)}
+function driveBookState(b){
+ if(!drive.driveReady())return 'Drive未接続'
+ if(driveAlignedWith(b))return 'Drive同期済'
+ if(driveChecking||driveCheckRequested&&driveSafe())return 'Drive同期中'
+ return 'Drive未同期'
+}
+function queueDriveSave(b){
+ if(!drive.clientID())return
+ drivePending.set(b.id,b.rev)
+ requestDriveCheck()
+}
+function canAutoUpload(local,remote){
+ // A deliberate save may update its known predecessor, never an unrelated divergent copy.
+ if(drivePending.get(local.id)!==local.rev)return false
+ return !remote||remote.at<local.at&&(
+  driveAligned.get(local.id)===bookContent(remote)||compare(local,remote)==='local'
+ )
+}
 function snapshotSignature(b){
  return JSON.stringify(canonicalContent(b))
 }
@@ -781,13 +812,13 @@ function driveDecision(local,remote){
  return remote.at>local.at?'download':'confirm'
 }
 function driveSafe(){
- return startupComplete&&drive.driveReady()&&!document.hidden&&!modal.open&&!$('journal').open&&!dirty()&&!composing&&!saving&&!pending&&!failures.size
+ return startupComplete&&firebaseState!=='接続中'&&drive.driveReady()&&!document.hidden&&!modal.open&&!$('journal').open&&!dirty()&&!composing&&!saving&&!pending&&!failures.size
 }
 function kickDriveCheck(){
  if(driveCheckRequested&&!driveChecking)queueMicrotask(checkDriveBooks)
 }
 function requestDriveCheck(){
- driveCheckRequested=true;kickDriveCheck()
+ driveCheckRequested=true;kickDriveCheck();syncState()
 }
 function driveSnapshot(remote,local){
  const b=structuredClone(remote)
@@ -810,7 +841,7 @@ function driveSnapshot(remote,local){
 }
 async function checkDriveBooks(){
  if(!driveCheckRequested||driveChecking||!driveSafe())return
- driveCheckRequested=false;driveChecking=true
+ driveCheckRequested=false;driveChecking=true;syncState()
  try{
   const groups=await drive.snapshots()
   if(!driveSafe()){driveCheckRequested=true;return}
@@ -827,30 +858,38 @@ async function checkDriveBooks(){
   for(const [id,item] of snapshots){
    if(!driveSafe()){driveCheckRequested=true;return}
    const local=books.find(b=>b.id===id)
-   if(driveDecision(local,item.data)==='download'){
+   const decision=driveDecision(local,item.data)
+   if(decision==='download'){
     await receive(driveSnapshot(item.data,local),true)
     if(failures.has(id))throw Error('Driveのデータを端末に保存できませんでした')
-   }
+    driveAligned.set(id,bookContent(item.data));drivePending.delete(id)
+   }else if(decision==='same'){
+    driveAligned.set(id,bookContent(item.data));drivePending.delete(id)
+   }else if(driveAligned.get(id)!==bookContent(item.data))driveAligned.delete(id)
   }
   for(const local of [...books]){
    if(!driveSafe()){driveCheckRequested=true;return}
    const item=snapshots.get(local.id),remote=item?.data
    const decision=driveDecision(local,remote)
    if(decision!=='confirm'&&decision!=='create')continue
+   if(!remote)driveAligned.delete(local.id)
    const localContent=bookContent(local),remoteContent=remote?bookContent(remote):null
    // Do not ask again merely because revision IDs or Drive file versions changed.
    const declined=declinedDrive.get(local.id)
-   if(declined?.local===localContent&&declined?.remote===remoteContent)continue
+   const automatic=canAutoUpload(local,remote)
+   if(!automatic&&declined?.local===localContent&&declined?.remote===remoteContent)continue
    const localTime=new Date(local.at).toLocaleString('ja-JP')
    const remoteTime=remote?new Date(remote.at).toLocaleString('ja-JP'):'Driveに保存データなし'
    const message='「'+local.name+'」\n端末：'+localTime+'\nDrive：'+remoteTime+'\n\n'+(remote?'クラウドデータに上書きしますか？':'クラウドに保存しますか？')
-   if(!confirm(message)){declinedDrive.set(local.id,{local:localContent,remote:remoteContent});continue}
+   if(!automatic&&!confirm(message)){declinedDrive.set(local.id,{local:localContent,remote:remoteContent});drivePending.delete(local.id);continue}
    if(!driveSafe()||!books.includes(local)){driveCheckRequested=true;return}
    const snapshot=structuredClone(local),signature=snapshotSignature(snapshot)
    await drive.writeSnapshot(snapshot,item,()=>{
     const current=books.find(b=>b.id===snapshot.id)
     return driveSafe()&&!!current&&snapshotSignature(current)===signature
    })
+   driveAligned.set(snapshot.id,bookContent(snapshot))
+   if(drivePending.get(snapshot.id)===snapshot.rev)drivePending.delete(snapshot.id)
    declinedDrive.delete(local.id)
   }
   driveState='Drive接続済み・比較完了'
@@ -859,11 +898,12 @@ async function checkDriveBooks(){
   driveState='Driveの比較・保存に失敗しました'
   if($('driveStatus'))$('driveStatus').textContent=driveState
   report(e)
- }finally{driveChecking=false;if(driveCheckRequested&&driveSafe())kickDriveCheck()}
+ }finally{driveChecking=false;syncState();if(driveCheckRequested&&driveSafe())kickDriveCheck()}
 }
 function driveStatus(value,error){
  driveState=value
  if(value==='Drive接続済み')requestDriveCheck()
+ else if(!drive.driveReady())driveAligned.clear()
  if(error)toast(error)
  else if(value&&!drive.driveReady())toast(value)
  syncState()
@@ -872,14 +912,16 @@ function driveStatus(value,error){
 }
 let firebaseState='',manualSyncRequested=false
 function syncNow(){
- if(!fb.account())return toast('Firebase未接続です。左メニューの同期設定から接続してください')
- if(!fb.retryable())return toast('Firebaseに接続できていません。通信状態を確認してください')
  if(saving||pending||failures.size)return toast('保存状態を確認してから同期してください')
- if(manualSyncRequested||fb.busy())return toast('Firebase同期中です')
- if(books.every(fb.saved)&&!firebaseState.startsWith('同期失敗'))return
- manualSyncRequested=true
- toast(dirty()?'保存済みの原稿を同期します（未保存の変更は含みません）':'Firebase同期を開始しました')
- try{updateSyncButton();fb.retry()}catch(e){manualSyncRequested=false;updateSyncButton();report(e)}
+ const fbRetry=fb.retryable()&&!fb.busy()&&!manualSyncRequested&&(!books.every(fb.saved)||firebaseState.startsWith('同期失敗'))
+ const driveRetry=drive.driveReady()&&driveSafe()&&!driveChecking&&books.some(b=>!driveAlignedWith(b))
+ if(driveRetry){declinedDrive.clear();requestDriveCheck()}
+ if(fbRetry){
+  manualSyncRequested=true
+  toast(dirty()?'保存済みの原稿を同期します（未保存の変更は含みません）':'Firebase同期を開始しました')
+  try{updateSyncButton();fb.retry()}catch(e){manualSyncRequested=false;updateSyncButton();report(e)}
+ }else if(driveRetry)toast('Driveと保存済みデータを比較します')
+ else toast('同期済み、または接続待ちです')
 }
 function firebaseStatus(s){
  const previous=firebaseState
@@ -890,7 +932,7 @@ function firebaseStatus(s){
  }else if(s.startsWith('同期失敗')&&!previous.startsWith('同期失敗')){
   toast('Firebase同期に失敗しました。保存・同期の状態を確認してください')
  }
- syncState()
+ syncState();kickDriveCheck()
  if($('fbState'))$('fbState').textContent=s
  if(modal.open&&$('caption').textContent==='同期設定'&&!!$('fbLogout')!==!!fb.account())configDialog()
 }
