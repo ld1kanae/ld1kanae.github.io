@@ -414,3 +414,18 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
  :root[data-mobile-theme=dark] #mobileStatus[data-warning=true]{color:#f0bd7f}
  :root[data-mobile-theme=dark] #editorSync:disabled{color:var(--dim);background:transparent}
 }
+
+/* Native vertical writing for the original manuscript, independent of its preview. */
+#workspace:not(.material).draft-vertical #inputArea{
+ writing-mode:vertical-rl;text-orientation:mixed;direction:ltr;
+ line-break:strict;word-break:normal;overflow-wrap:break-word;
+ white-space:pre-wrap;overflow-x:auto;overflow-y:hidden;
+ padding:28px 30px;scrollbar-width:thin;overscroll-behavior-x:contain;
+}
+#workspace [data-act=draftMode]{white-space:nowrap;flex:none}
+#workspace [data-act=draftMode][aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--surface)}
+#workspace [data-act=draftMode] svg{width:18px;height:18px}
+@media(max-width:900px){
+ #workspace:not(.material).draft-vertical #inputArea{padding:20px 18px 64px}
+ #mobileBar [data-act=draftMode]{padding:7px 6px}
+}
