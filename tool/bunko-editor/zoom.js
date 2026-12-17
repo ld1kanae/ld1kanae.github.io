@@ -30,10 +30,11 @@ export function setupWritingZoom(){
  function resize(step){
   const panel=output.parentElement
   const ratio=(el,axis,dimension)=>el[axis]/Math.max(1,el['scroll'+dimension]-el['client'+dimension])
-  const y=ratio(input,'scrollTop','Height'),x=ratio(output,'scrollLeft','Width'),top=ratio(panel,'scrollTop','Height')
+  const y=ratio(input,'scrollTop','Height'),inputX=ratio(input,'scrollLeft','Width'),x=ratio(output,'scrollLeft','Width'),top=ratio(panel,'scrollTop','Height')
   const size=base()*update(step)+'px'
   input.style.fontSize=output.style.fontSize=size
   input.scrollTop=y*(input.scrollHeight-input.clientHeight)
+  input.scrollLeft=inputX*(input.scrollWidth-input.clientWidth)
   output.scrollLeft=x*(output.scrollWidth-output.clientWidth)
   panel.scrollTop=top*(panel.scrollHeight-panel.clientHeight)
  }
