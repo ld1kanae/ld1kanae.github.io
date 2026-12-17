@@ -142,7 +142,7 @@ function appendResults(limit=40){
     const last=recent.find(x=>x.id===book.id);if(last){const badge=document.createElementNS('http://www.w3.org/2000/svg','svg');badge.setAttribute('viewBox','0 0 24 24');badge.setAttribute('class','bookmark');badge.setAttribute('role','img');badge.setAttribute('aria-label','しおり');const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d','M6 3h12v18l-6-4-6 4Z');badge.append(shape);meta.append(badge);}
     copy.append(meta);b.append(copy);
     if(!book.external)b.onclick=()=>navigate(book.id);
-    if(rank?.rank<=100&&SYNOPSES[book.id])attachBookPreview(b,()=>showBookPreview(book));
+    if(rank?.rank<=500&&SYNOPSES[book.id])attachBookPreview(b,()=>showBookPreview(book));
     const item=document.createElement('div');item.className='book-item';
     const favorite=document.createElement('button');favorite.type='button';favorite.className='btn icon-btn favorite-toggle';
     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',starPath);icon.append(path);favorite.append(icon);updateFavoriteButton(favorite,book);favorite.onclick=()=>toggleFavorite(book);
