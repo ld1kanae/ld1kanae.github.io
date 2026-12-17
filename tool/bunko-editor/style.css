@@ -435,3 +435,19 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
  #mobileBar #editorTheme{min-width:36px;min-height:36px;padding:7px}
  #mobileBar #editorTheme svg{width:20px;height:20px}
 }
+
+/* Live whole-book preview formatting switches. */
+#reader header #readerSettings{flex:none;padding:6px 7px;min-width:32px}
+#readerSettings svg{width:18px;height:18px}
+#content .reader-option-list{display:grid;gap:0}
+#content .reader-option{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}
+#content .reader-option input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 38px;width:38px;height:22px;margin:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);cursor:pointer;transition:background .15s}
+#content .reader-option input[type=checkbox]::before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;border-radius:50%;background:#999;transition:transform .15s}
+#content .reader-option input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+#content .reader-option input[type=checkbox]:checked::before{background:#fff;transform:translateX(16px)}
+#content .reader-option input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#content .reader-options-note{display:block;margin:12px 0;color:var(--dim);line-height:1.5}
+#content .reader-options-close{width:100%}
+@media(max-width:640px){
+ #reader header #readerSettings{padding:6px;min-width:30px}
+}
