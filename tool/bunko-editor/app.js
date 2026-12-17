@@ -785,6 +785,7 @@ function bookContent(b){
 // A successful comparison or upload establishes the last known Drive content.
 function driveAlignedWith(b){return driveAligned.get(b.id)===bookContent(b)}
 function driveBookState(b){
+ if(navigator.onLine===false)return driveAlignedWith(b)?'Drive同期済（オフライン）':'Drive未同期（オフライン）'
  if(!drive.driveReady())return 'Drive未接続'
  if(driveAlignedWith(b))return 'Drive同期済'
  if(driveChecking||driveCheckRequested&&driveSafe())return 'Drive同期中'
@@ -812,7 +813,7 @@ function driveDecision(local,remote){
  return remote.at>local.at?'download':'confirm'
 }
 function driveSafe(){
- return startupComplete&&firebaseState!=='接続中'&&drive.driveReady()&&!document.hidden&&!modal.open&&!$('journal').open&&!dirty()&&!composing&&!saving&&!pending&&!failures.size
+ return startupComplete&&firebaseState!=='接続中'&&navigator.onLine!==false&&drive.driveReady()&&!document.hidden&&!modal.open&&!$('journal').open&&!dirty()&&!composing&&!saving&&!pending&&!failures.size
 }
 function kickDriveCheck(){
  if(driveCheckRequested&&!driveChecking)queueMicrotask(checkDriveBooks)
