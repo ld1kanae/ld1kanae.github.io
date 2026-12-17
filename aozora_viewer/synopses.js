@@ -1,3 +1,10 @@
+import {PART151} from './synopses-151.js';
+import {PART201} from './synopses-201.js';
+import {PART251} from './synopses-251.js';
+import {PART301} from './synopses-301.js';
+import {PART351} from './synopses-351.js';
+import {PART401} from './synopses-401.js';
+import {PART446} from './synopses-446.js';
 import {PART101} from './synopses-101.js';
 const BASE={
   "40": "ある作家の日常に、奇妙な偶然や不吉な符合が重なり始める。視界に現れる歯車の幻影と、次第に深まる不安。現実と幻想の境界が崩れていく過程を描いた、緊迫した晩年の作品。",
@@ -101,4 +108,4 @@ const BASE={
   "59532": "戦時中に疎開していた町を、ある男が久しぶりに訪れる。そこで出会った葬列が、少年時代の忘れがたい記憶を呼び覚ます。過去と現在が交錯する、緊張感に満ちた短編。",
   "60669": "災害によって変わり果てる京都の街と、そこから離れて小さな庵に暮らす一人の男。世の中の移ろいや人間の執着について綴った古典を、現代の言葉で味わうことができる。"
 };
-export const SYNOPSES={...BASE,...PART101};
+export const SYNOPSES={...BASE,...PART101,...PART151,...PART201,...PART251,...PART301,...PART351,...PART401,...PART446};
