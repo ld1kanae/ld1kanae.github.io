@@ -1,5 +1,5 @@
 import {zoom} from './zoom.js'
-import {rubyRenderer} from './formatter.js'
+import {convert,rubyRenderer} from './formatter.js'
 import {centerPoint,pointRect} from '../../aozora_viewer/reader-points.js'
 
 const $=id=>document.getElementById(id)
@@ -94,7 +94,10 @@ function draw(items,mark){
  for(const d of items){
   toc.add(new Option(d.name,d.id))
   const h=document.createElement('h2');h.textContent=d.name;pages.append(h);chapters.push(h)
-  d.text.split('\n').forEach((text,line)=>{
+  // Single-chapter previews already receive converted text from the editor.
+  // Whole-book previews receive raw chapters: format each separately without modifying the manuscript.
+  const text=whole?convert(d.text,book.opts):d.text
+  text.split('\n').forEach((text,line)=>{
    const div=document.createElement('div')
    const index=blocks.length
    blocks.push({id:d.id,index,line,text,segments:[{text,start:0,end:text.length}]})
