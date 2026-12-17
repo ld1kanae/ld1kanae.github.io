@@ -755,7 +755,7 @@ function fresh(raw){
 }
 function report(e){toast(e.message||String(e))}
 let driveState='',driveCheckRequested=false,driveChecking=false
-const declinedDrive=new Set()
+const declinedDrive=new Map()
 // Compare manuscript content rather than serialization order or sync-only metadata.
 function canonicalContent(value){
  if(Array.isArray(value))return value.map(canonicalContent)
@@ -763,8 +763,16 @@ function canonicalContent(value){
  return value
 }
 function bookContent(b){
- return JSON.stringify(canonicalContent({name:b.name,docs:b.docs.map(d=>({id:d.id,name:d.name,kind:d.kind,text:d.text})),
-  opts:{...defaults,...b.opts},dict:b.dict||{},project:b.project||'',prompt:b.prompt||'',trashed:!!b.trashed}))
+ // Only visible book content: IDs, conversion settings, dictionaries, prompts,
+ // timestamps, journal records, receipts and reading positions are not edits to the manuscript.
+ // The sidebar groups documents by kind, so compare order within each group.
+ const docs=['story','ref','memo','plot'].map(kind=>b.docs.filter(d=>d.kind===kind).map(d=>({
+  name:d.name,text:d.text.replace(/\r\n?/g,'\n')
+ })))
+ return JSON.stringify({name:b.name,docs,trashed:!!b.trashed})
+}
+function snapshotSignature(b){
+ return JSON.stringify(canonicalContent(b))
 }
 function driveDecision(local,remote){
  if(!local)return 'download'
@@ -829,18 +837,21 @@ async function checkDriveBooks(){
    const item=snapshots.get(local.id),remote=item?.data
    const decision=driveDecision(local,remote)
    if(decision!=='confirm'&&decision!=='create')continue
-   const key=local.id+':'+local.rev+':'+(item?.file.version||'new')
-   if(declinedDrive.has(key))continue
+   const localContent=bookContent(local),remoteContent=remote?bookContent(remote):null
+   // Do not ask again merely because revision IDs or Drive file versions changed.
+   const declined=declinedDrive.get(local.id)
+   if(declined?.local===localContent&&declined?.remote===remoteContent)continue
    const localTime=new Date(local.at).toLocaleString('ja-JP')
    const remoteTime=remote?new Date(remote.at).toLocaleString('ja-JP'):'Driveに保存データなし'
    const message='「'+local.name+'」\n端末：'+localTime+'\nDrive：'+remoteTime+'\n\n'+(remote?'クラウドデータに上書きしますか？':'クラウドに保存しますか？')
-   if(!confirm(message)){declinedDrive.add(key);continue}
+   if(!confirm(message)){declinedDrive.set(local.id,{local:localContent,remote:remoteContent});continue}
    if(!driveSafe()||!books.includes(local)){driveCheckRequested=true;return}
-   const snapshot=structuredClone(local),signature=bookContent(snapshot)
+   const snapshot=structuredClone(local),signature=snapshotSignature(snapshot)
    await drive.writeSnapshot(snapshot,item,()=>{
     const current=books.find(b=>b.id===snapshot.id)
-    return driveSafe()&&current?.rev===snapshot.rev&&current.at===snapshot.at&&bookContent(current)===signature
+    return driveSafe()&&!!current&&snapshotSignature(current)===signature
    })
+   declinedDrive.delete(local.id)
   }
   driveState='Drive接続済み・比較完了'
   if($('driveStatus'))$('driveStatus').textContent=driveState
