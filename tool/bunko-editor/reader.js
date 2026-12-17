@@ -1,5 +1,5 @@
 import {zoom} from './zoom.js'
-import {convert,rubyRenderer} from './formatter.js'
+import {defaults,convert,rubyRenderer} from './formatter.js'
 import {centerPoint,pointRect} from '../../aozora_viewer/reader-points.js'
 
 const $=id=>document.getElementById(id)
@@ -96,7 +96,7 @@ function draw(items,mark){
   const h=document.createElement('h2');h.textContent=d.name;pages.append(h);chapters.push(h)
   // Single-chapter previews already receive converted text from the editor.
   // Whole-book previews receive raw chapters: format each separately without modifying the manuscript.
-  const text=whole?convert(d.text,book.opts):d.text
+  const text=whole?convert(d.text,previewOptions):d.text
   text.split('\n').forEach((text,line)=>{
    const div=document.createElement('div')
    const index=blocks.length
@@ -217,10 +217,27 @@ function flowchart(md,source){
  }
  return true
 }
-let items
+let items,previewOptions=null
+// A preview has its own temporary options, seeded from the conversion editor.
+export function getPreviewOptions(){
+ return whole&&book&&!pages.hidden&&previewOptions?{...previewOptions}:null
+}
+export function setPreviewOption(key,enabled){
+ if(!getPreviewOptions()||!Object.hasOwn(defaults,key))return null
+ const mark=current()
+ remember()
+ previewOptions={...previewOptions,[key]:!!enabled}
+ if(enabled&&(key==='dropPeriod'||key==='addPeriod'))
+  previewOptions[key==='dropPeriod'?'addPeriod':'dropPeriod']=false
+ draw(items,mark)
+ wake()
+ return getPreviewOptions()
+}
 export function read(b,d,save){
  if(book)closeRead()
  book=b;whole=!d;savePoint=save
+ previewOptions=whole?{...defaults,...b.opts}:null
+ $('readerSettings').hidden=!whole
  const note=d&&d.kind!=='story'
  desk.classList.remove('open')
  desk.classList.toggle('split',!!note&&d.kind!=='plot'&&innerWidth>900)
@@ -233,7 +250,7 @@ export function read(b,d,save){
  draw(items,whole?b.mark:null)
 }
 export function closeRead(){
- clearTimeout(idle);clearTimeout(refreshTimer);remember();book=null;whole=false;desk.classList.remove('split');$('reader').hidden=true
+ clearTimeout(idle);clearTimeout(refreshTimer);remember();book=null;whole=false;previewOptions=null;desk.classList.remove('split');$('reader').hidden=true
 }
 export function adjust(action){
  if(action==='first'){pages.scrollLeft=0;return}
