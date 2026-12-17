@@ -4,7 +4,7 @@ import * as drive from './drive.js?v=16'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
-import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown} from './reader.js?v=18'
+import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown,getPreviewOptions,setPreviewOption} from './reader.js?v=19'
 import {delta,apply} from './history.js'
 import * as cloud from './cloud.js'
 
@@ -745,6 +745,27 @@ function options(){
  }
  $('dict').value=Object.entries(book.dict).map(a=>a.join(' ')).join('\n')
 }
+function readerOptions(){
+ const opts=getPreviewOptions()
+ if(!opts)return
+ dialog('一冊プレビューの変換設定','<div class="reader-option-list"></div>')
+ const list=content.firstChild
+ for(const source of optionBar.querySelectorAll('label')){
+  const label=source.cloneNode(true),input=label.querySelector('input')
+  const key=input.dataset.opt
+  label.classList.add('reader-option')
+  input.setAttribute('role','switch')
+  input.checked=!!opts[key]
+  input.onchange=()=>{
+   const next=setPreviewOption(key,input.checked)
+   if(!next)return
+   for(const cb of list.querySelectorAll('input'))cb.checked=!!next[cb.dataset.opt]
+  }
+  list.append(label)
+ }
+ content.append(el('small','プレビュー表示のみに反映します。原文や変換エディタの設定は変更しません。','reader-options-note'))
+ content.append(btn('閉じる',()=>modal.close(),'primary reader-options-close'))
+}
 function saveSettings(){
  for(const cb of content.querySelectorAll('input'))book.opts[cb.dataset.opt]=cb.checked
  book.dict=Object.fromEntries($('dict').value.trim().split('\n').map(x=>x.trim().split(/\s+/)).filter(a=>a.length===2))
@@ -1203,7 +1224,7 @@ const actions={
   if(text===working)return toast('変換する箇所はありません')
   draft.value=text;restoreDraftScroll(state[3],state[4]);record(state);triggerConvert();toast('一話分を変換しました')
  },
- options,saveSettings,send:sendDialog,
+ options,saveSettings,readerOptions,send:sendDialog,
  projectSave:()=>{
   const old=book.project;book.project=$('project').value.trim()
   try{projectURL()}catch{book.project=old;return alert('https://chatgpt.com/ で始まるURLを指定してください')}
