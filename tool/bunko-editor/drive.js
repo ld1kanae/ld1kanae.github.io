@@ -139,16 +139,21 @@ export function disconnect(reason=''){
  attempt++;session++;clearInterval(poll);clearTimeout(timer);clearTimeout(expiryTimer)
  token=null;expires=0;cycle=null;seen.clear();uploaded.clear();handlers.state(reason)
 }
-async function list(){
+async function listSpace(space){
  const files=[]
  let page=''
  do{
-  const params=new URLSearchParams({spaces:'appDataFolder',q:"trashed=false and name contains 'bunko-v1-'",fields:'nextPageToken,files(id,name,appProperties,version)',pageSize:'1000'})
+  const params=new URLSearchParams({spaces:space,q:"trashed=false and name contains 'bunko-v1-'",fields:'nextPageToken,files(id,name,appProperties,version,parents)',pageSize:'1000'})
   if(page)params.set('pageToken',page)
   const data=await (await drive('?'+params)).json()
-  files.push(...data.files);page=data.nextPageToken
+  files.push(...data.files.map(file=>({...file,space})));page=data.nextPageToken
  }while(page)
  return files
+}
+// Read the old hidden snapshot as a migration/recovery source, but never write it again.
+async function list(){
+ const [visible,legacy]=await Promise.all([listSpace('drive'),listSpace('appDataFolder')])
+ return [...visible,...legacy]
 }
 export async function importBooks(){
  const files=await list()
@@ -161,7 +166,7 @@ export async function importBooks(){
  }
  return count
 }
-// Whole-book snapshots in the appDataFolder. ChatGPT inbox files are separate.
+// Whole-book sync uses the normal work folder. Hidden snapshots are legacy inputs only.
 export async function snapshots(){
  const generation=session,files=await list(),byBook=new Map()
  for(const file of files){
@@ -177,7 +182,9 @@ export async function snapshots(){
 }
 export async function writeSnapshot(book,expected,stillCurrent){
  const generation=session
- // Re-check the file version after confirmation; never blindly overwrite a changed snapshot.
+ // The shared work folder is the actual sync destination.
+ const parent=await folder(book)
+ // Re-check versions after resolving the folder; never blindly overwrite a changed snapshot.
  const files=(await list()).filter(f=>f.appProperties?.book===book.id)
  if(expected){
   const known=expected.files||[expected.file]
@@ -185,8 +192,11 @@ export async function writeSnapshot(book,expected,stillCurrent){
    throw Error('Drive側が更新されたため上書きを中止しました。再比較してください')
  }else if(files.length)throw Error('Drive側にデータが作成されたため保存を中止しました。再比較してください')
  if(generation!==session||!driveReady()||!stillCurrent())throw Error('端末のデータまたは接続が変わったため保存を中止しました')
- const meta=expected?{name:expected.file.name,appProperties:{book:book.id}}:{name:'bunko-v1-'+book.id+'.json',parents:['appDataFolder'],appProperties:{book:book.id},mimeType:'application/json'}
- return multipart(expected?.file,meta,JSON.stringify(book),'application/json')
+ const visible=expected?.visible
+ if(visible&&(!visible.parents?.includes(parent)))throw Error('同期ファイルが作品フォルダの外にあります。Driveの作品フォルダを確認してください')
+ const meta={name:'bunko-v1-'+book.id+' — '+book.name+'.json',appProperties:{book:book.id}}
+ if(!visible)Object.assign(meta,{parents:[parent],mimeType:'application/json'})
+ return multipart(visible,meta,JSON.stringify(book,null,2),'application/json')
 }
 export const driveReady=()=>token&&Date.now()<expires
 async function drive(path,method='GET',body,upload=false,about=false){
@@ -233,6 +243,12 @@ export async function inbox(b,kind){
  return (await drive('/'+existing.id+'?alt=media')).text()
 }
 export const folderURL=async b=>'https://drive.google.com/drive/folders/'+await folder(b)
+export async function syncLinks(b){
+ const parent=await folder(b)
+ const files=(await listSpace('drive')).filter(f=>f.appProperties?.book===b.id&&f.parents?.includes(parent))
+ return {folderURL:'https://drive.google.com/drive/folders/'+parent,
+  fileURL:files.length===1?'https://drive.google.com/open?id='+files[0].id:null,count:files.length}
+}
 
 // The editor creates this native Google Doc so its existing drive.file scope
 // can read it. ChatGPT appends one JSON record per line via its Docs connector.
