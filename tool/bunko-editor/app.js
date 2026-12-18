@@ -1197,22 +1197,23 @@ function sendDialog(){
     if(book===b)handoff('Google Driveの「'+d.name+'」 https://drive.google.com/open?id='+file.id+'\n'+b.prompt)
    }catch(e){report(e)}
   }])
-  actions.push(['Drive同期先のリンクを表示',async()=>{
+  actions.push(['ChatGPT共有リンクを表示',async()=>{
    try{
     const links=await drive.syncLinks(b)
     if(book!==b)return
-    dialog('Drive の同期先','<div class="stack"><label>作品フォルダ<input readonly aria-label="作品フォルダのリンク"></label></div>')
-    const panel=content.firstChild,input=panel.querySelector('input')
-    input.value=links.folderURL
-    panel.append(btn('フォルダのリンクをコピー',()=>copy(links.folderURL),'primary'))
+    dialog('ChatGPT共有リンク','<div class="stack"></div>')
+    const panel=content.firstChild
     if(links.fileURL){
-     const label=el('label','同期データ（本文・設定資料・メモ・プロット）')
+     panel.append(el('p','このリンクを他のChatGPTプロジェクトに貼り付けてください。'))
+     const label=el('label','作品全体の同期データ')
      const field=el('input');field.readOnly=true;field.value=links.fileURL
-     label.append(field);panel.append(label,btn('同期データのリンクをコピー',()=>copy(links.fileURL)))
+     field.setAttribute('aria-label','作品全体の共有リンク')
+     label.append(field)
+     panel.append(label,btn('共有リンクをコピー',()=>copy(links.fileURL),'primary'))
     }else if(!links.count){
-     panel.append(el('small','このフォルダにはまだ同期データがありません。Driveと同期してからリンクを共有してください。'),
-      btn('Driveと同期',()=>{modal.close();requestDriveCheck()}))
-    }else panel.append(el('small','同期ファイルが複数あるため、フォルダのリンクを使用してください。'))
+     panel.append(el('p','まだ共有できる同期データがありません。Driveと同期してからリンクを取得してください。'),
+      btn('Driveと同期',()=>{modal.close();requestDriveCheck()},'primary'))
+    }else panel.append(el('p','同期ファイルが複数あるため、共有するファイルを特定できません。'))
    }catch(e){report(e)}
   }])
   for(const kind of ['ref','memo','plot'])actions.push([kinds[kind]+'をDriveから受信',async()=>{
