@@ -285,21 +285,29 @@ async function textCopiesReady(files,entries){
  for(const entry of entries)if(!await textMatches(byDoc.get(entry.id),entry))return false
  return true
 }
-export async function syncTextCopies(book,fileID,stillCurrent){
+export async function syncTextCopies(book,fileID){
+ // These copies reflect a saved Drive snapshot, not the editor's working
+ // buffer. Opening a dialog, reading, or editing a new draft must not stop them.
  const generation=session
+ const connection=()=>{
+  if(generation!==session||!driveReady())throw Error('共有TXTの更新にはGoogle Driveへの再接続が必要です')
+ }
+ const stale=()=>Object.assign(Error('Driveの同期データが更新されました'),{code:'DRIVE_SHARE_STALE'})
+ connection()
  const parent=await folder(book)
  const metaPath='/'+fileID+'?fields=id,version,parents,appProperties,trashed'
  const snapshot=await (await drive(metaPath)).json()
  if(snapshot.trashed||snapshot.appProperties?.book!==book.id||!snapshot.parents?.includes(parent))
   throw Error('作品フォルダ内の同期データを確認できません')
  const data=await (await drive('/'+fileID+'?alt=media')).json()
- if(JSON.stringify(data)!==JSON.stringify(book))throw Error('Drive側の原稿が更新されたため、共有TXTの更新を中止しました')
+ if(JSON.stringify(data)!==JSON.stringify(book))throw stale()
  const guard=async()=>{
-  if(generation!==session||!driveReady()||!stillCurrent())throw Error('原稿または接続が変わったため共有TXTの更新を中止しました')
+  connection()
   const current=await (await drive(metaPath)).json()
-  if(current.trashed||String(current.version)!==String(snapshot.version)||!current.parents?.includes(parent))
-   throw Error('同期データが更新されたため共有TXTの更新を中止しました')
-  if(generation!==session||!driveReady()||!stillCurrent())throw Error('原稿または接続が変わったため共有TXTの更新を中止しました')
+  connection()
+  if(current.trashed||!current.parents?.includes(parent)||current.appProperties?.book!==book.id)
+   throw Error('作品フォルダ内の同期データを確認できません')
+  if(String(current.version)!==String(snapshot.version))throw stale()
  }
  const entries=sharedEntries(book),files=await listTextCopies(parent,book.id,entries)
  const byDoc=new Map()
@@ -332,6 +340,7 @@ export async function syncTextCopies(book,fileID,stillCurrent){
  await guard()
  if(!await textCopiesReady(await listTextCopies(parent,book.id),entries))
   throw Error('共有TXTの更新結果を確認できません。Driveと再同期してください')
+ await guard()
  return entries.length
 }
 export async function syncLinks(b){
