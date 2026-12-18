@@ -1,6 +1,6 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js?v=2'
-import * as drive from './drive.js?v=18'
+import * as drive from './drive.js?v=19'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -922,18 +922,25 @@ async function checkDriveBooks(){
   // The Drive status is complete only after the corresponding plain-text
   // copies of the accepted, saved snapshot have also been verified.
   for(const [id,{snapshot,fileID}] of shareCandidates){
-   const same=()=>driveSafe()&&books.some(b=>b.id===id&&bookContent(b)===bookContent(snapshot))
-   if(!same()){driveCheckRequested=true;return}
-   if(!snapshot.trashed)await drive.syncTextCopies(snapshot,fileID,same)
-   if(!same()){driveCheckRequested=true;return}
+   // Once the canonical Drive snapshot has been accepted, its text copies
+   // can finish even if the user opens the reader or begins the next edit.
+   // A subsequent save requests a new pass; the saved snapshot is immutable.
+   if(!snapshot.trashed)await drive.syncTextCopies(snapshot,fileID)
    driveAligned.set(id,bookContent(snapshot))
   }
   driveState='Drive接続済み・比較完了'
   if($('driveStatus'))$('driveStatus').textContent=driveState
  }catch(e){
-  driveState='Driveの比較・保存に失敗しました'
+  if(e.code==='DRIVE_SHARE_STALE'){
+   // Another device saved a new canonical version. Recompare rather than
+   // displaying an error or overwriting its text copies with the older one.
+   driveCheckRequested=true
+   driveState='Drive接続済み・再比較待ち'
+  }else{
+   driveState='Driveの比較・保存に失敗しました'
+   report(e)
+  }
   if($('driveStatus'))$('driveStatus').textContent=driveState
-  report(e)
  }finally{driveChecking=false;syncState();if(driveCheckRequested&&driveSafe())kickDriveCheck()}
 }
 function driveStatus(value,error){
