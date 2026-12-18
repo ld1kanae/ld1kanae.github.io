@@ -232,7 +232,7 @@ async function multipart(existing,meta,text,type){
  ],{type:'multipart/related; boundary='+boundary})
  return (await drive((existing?'/'+existing.id:'')+'?uploadType=multipart',existing?'PATCH':'POST',form,true)).json()
 }
-export const send=(b,d)=>write(b,b.id+'-'+d.id,d.name+'.txt',d.text)
+export const send=(b,d)=>write(b,b.id+'-'+d.id,sharedEntries(b).find(entry=>entry.id===d.id)?.name||d.name.replace(/\.txt$/i,'')+'.txt',d.text)
 export async function inbox(b,kind){
  const key=b.id+'-in-'+kind
  const existing=await locate(key)
@@ -243,11 +243,102 @@ export async function inbox(b,kind){
  return (await drive('/'+existing.id+'?alt=media')).text()
 }
 export const folderURL=async b=>'https://drive.google.com/drive/folders/'+await folder(b)
+// Text copies are a read-only projection of the canonical book snapshot.
+const shareBookKey='bunkoShareBook',shareDocKey='bunkoShareDoc'
+function sharedEntries(b){
+ const used=new Set()
+ return b.docs.map(d=>{
+  let base=d.name.replace(/\.txt$/i,'')||'無題'
+  // Avoid a generic "プロット.txt" even when a plot has no distinct title.
+  if(d.kind==='plot'&&base==='プロット')base=b.name+' — '+base
+  let name=base+'.txt',n=2
+  while(used.has(name))name=base+'（'+n+++'）.txt'
+  used.add(name)
+  return {id:d.id,name,text:d.text}
+ })
+}
+async function listTextCopies(parent,bookID,entries){
+ const files=[],legacyKeys=new Set((entries||[]).map(d=>bookID+'-'+d.id))
+ let page=''
+ do{
+  const params=new URLSearchParams({spaces:'drive',q:"trashed=false and '"+parent+"' in parents",
+   fields:'nextPageToken,files(id,name,mimeType,sha256Checksum,appProperties,version)',pageSize:'1000'})
+  if(page)params.set('pageToken',page)
+  const data=await (await drive('?'+params)).json()
+  files.push(...data.files.filter(f=>f.appProperties?.[shareBookKey]===bookID||
+   (f.mimeType==='text/plain'&&legacyKeys.has(f.appProperties?.bunko))))
+  page=data.nextPageToken
+ }while(page)
+ return files
+}
+async function textMatches(file,entry){
+ if(!file||file.name!==entry.name||file.mimeType!=='text/plain')return false
+ if(file.sha256Checksum){
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(entry.text))
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')===file.sha256Checksum.toLowerCase()
+ }
+ return (await (await drive('/'+file.id+'?alt=media')).text())===entry.text
+}
+async function textCopiesReady(files,entries){
+ if(files.length!==entries.length)return false
+ const byDoc=new Map(files.map(f=>[f.appProperties?.[shareDocKey],f]))
+ for(const entry of entries)if(!await textMatches(byDoc.get(entry.id),entry))return false
+ return true
+}
+export async function syncTextCopies(book,fileID,stillCurrent){
+ const generation=session
+ const parent=await folder(book)
+ const metaPath='/'+fileID+'?fields=id,version,parents,appProperties,trashed'
+ const snapshot=await (await drive(metaPath)).json()
+ if(snapshot.trashed||snapshot.appProperties?.book!==book.id||!snapshot.parents?.includes(parent))
+  throw Error('作品フォルダ内の同期データを確認できません')
+ const data=await (await drive('/'+fileID+'?alt=media')).json()
+ if(JSON.stringify(data)!==JSON.stringify(book))throw Error('Drive側の原稿が更新されたため、共有TXTの更新を中止しました')
+ const guard=async()=>{
+  if(generation!==session||!driveReady()||!stillCurrent())throw Error('原稿または接続が変わったため共有TXTの更新を中止しました')
+  const current=await (await drive(metaPath)).json()
+  if(current.trashed||String(current.version)!==String(snapshot.version)||!current.parents?.includes(parent))
+   throw Error('同期データが更新されたため共有TXTの更新を中止しました')
+  if(generation!==session||!driveReady()||!stillCurrent())throw Error('原稿または接続が変わったため共有TXTの更新を中止しました')
+ }
+ const entries=sharedEntries(book),files=await listTextCopies(parent,book.id,entries)
+ const byDoc=new Map()
+ for(const file of [...files].sort((a,b)=>String(a.id).localeCompare(String(b.id)))){
+  const id=file.appProperties?.[shareDocKey]||file.appProperties?.bunko?.slice(book.id.length+1)
+  const previous=byDoc.get(id)
+  // Prefer a pre-existing individual export so its direct file link stays valid.
+  if(!previous||(!previous.appProperties?.bunko&&file.appProperties?.bunko))byDoc.set(id,file)
+ }
+ const kept=new Set()
+ for(const entry of entries){
+  const existing=byDoc.get(entry.id),key=book.id+'-'+entry.id
+  const managed=existing?.appProperties?.[shareBookKey]===book.id&&existing.appProperties?.[shareDocKey]===entry.id&&existing.appProperties?.bunko===key
+  if(!managed||!await textMatches(existing,entry)){
+   await guard()
+   const meta={name:entry.name,mimeType:'text/plain',appProperties:{bunko:key,[shareBookKey]:book.id,[shareDocKey]:entry.id}}
+   if(!existing)meta.parents=[parent]
+   const result=await multipart(existing,meta,entry.text,'text/plain')
+   if(!result.id)throw Error('共有TXTの保存を確認できません')
+   kept.add(result.id)
+  }else kept.add(existing.id)
+ }
+ // Only our own generated copies are eligible for recoverable removal.
+ // An unrelated file, the JSON snapshot, or the ChatGPT inbox is never touched.
+ for(const file of files){
+  if(kept.has(file.id)||file.appProperties?.[shareBookKey]!==book.id)continue
+  await guard()
+  await drive('/'+file.id,'PATCH',JSON.stringify({trashed:true}))
+ }
+ await guard()
+ if(!await textCopiesReady(await listTextCopies(parent,book.id),entries))
+  throw Error('共有TXTの更新結果を確認できません。Driveと再同期してください')
+ return entries.length
+}
 export async function syncLinks(b){
- const parent=await folder(b)
- const files=(await listSpace('drive')).filter(f=>f.appProperties?.book===b.id&&f.parents?.includes(parent))
- return {folderURL:'https://drive.google.com/drive/folders/'+parent,
-  fileURL:files.length===1?'https://drive.google.com/open?id='+files[0].id:null,count:files.length}
+ const parent=(await locate(b.id))?.id
+ if(!parent)return {ready:false,count:0,folderURL:null}
+ const files=await listTextCopies(parent,b.id),entries=sharedEntries(b)
+ return {ready:await textCopiesReady(files,entries),count:files.length,folderURL:'https://drive.google.com/drive/folders/'+parent}
 }
 
 // The editor creates this native Google Doc so its existing drive.file scope
