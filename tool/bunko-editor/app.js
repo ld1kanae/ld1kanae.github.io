@@ -1,6 +1,6 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js?v=2'
-import * as drive from './drive.js?v=17'
+import * as drive from './drive.js?v=18'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -867,7 +867,7 @@ async function checkDriveBooks(){
  try{
   const groups=await drive.snapshots()
   if(!driveSafe()){driveCheckRequested=true;return}
-  const snapshots=new Map()
+  const snapshots=new Map(),shareCandidates=new Map()
   for(const [id,items] of groups){
    if(items.some(item=>!valid(item.data)))throw Error('Driveの本の形式を確認できません')
    const sorted=[...items].sort((a,b)=>b.data.at-a.data.at||Number(b.file.space==='drive')-Number(a.file.space==='drive')||String(a.file.id).localeCompare(String(b.file.id)))
@@ -884,11 +884,11 @@ async function checkDriveBooks(){
    if(decision==='download'){
     await receive(driveSnapshot(item.data,local),true)
     if(failures.has(id))throw Error('Driveのデータを端末に保存できませんでした')
-    if(item.file.space==='drive'){driveAligned.set(id,bookContent(item.data));drivePending.delete(id)}
-    else driveAligned.delete(id)
+    if(item.file.space==='drive'){shareCandidates.set(id,{snapshot:item.data,fileID:item.file.id});drivePending.delete(id)}
+    driveAligned.delete(id)
    }else if(decision==='same'){
-    if(item.file.space==='drive'){driveAligned.set(id,bookContent(item.data));drivePending.delete(id)}
-    else driveAligned.delete(id)
+    if(item.file.space==='drive'){shareCandidates.set(id,{snapshot:item.data,fileID:item.file.id});drivePending.delete(id)}
+    driveAligned.delete(id)
    }else if(driveAligned.get(id)!==bookContent(item.data))driveAligned.delete(id)
   }
   for(const local of [...books]){
@@ -909,13 +909,24 @@ async function checkDriveBooks(){
    if(!automatic&&!confirm(message)){declinedDrive.set(local.id,{local:localContent,remote:remoteContent});drivePending.delete(local.id);continue}
    if(!driveSafe()||!books.includes(local)){driveCheckRequested=true;return}
    const snapshot=structuredClone(migrate&&remote.at>local.at?remote:local),signature=snapshotSignature(local)
-   await drive.writeSnapshot(snapshot,item,()=>{
+   const file=await drive.writeSnapshot(snapshot,item,()=>{
     const current=books.find(b=>b.id===snapshot.id)
     return driveSafe()&&!!current&&snapshotSignature(current)===signature
    })
-   driveAligned.set(snapshot.id,bookContent(snapshot))
-   if(drivePending.get(snapshot.id)===snapshot.rev)drivePending.delete(snapshot.id)
+   if(!file?.id)throw Error('Driveの保存先を確認できません')
+   shareCandidates.set(snapshot.id,{snapshot,fileID:file.id})
+   driveAligned.delete(snapshot.id)
+   if(drivePending.get(snapshot.id)===local.rev)drivePending.delete(snapshot.id)
    declinedDrive.delete(local.id)
+  }
+  // The Drive status is complete only after the corresponding plain-text
+  // copies of the accepted, saved snapshot have also been verified.
+  for(const [id,{snapshot,fileID}] of shareCandidates){
+   const same=()=>driveSafe()&&books.some(b=>b.id===id&&bookContent(b)===bookContent(snapshot))
+   if(!same()){driveCheckRequested=true;return}
+   if(!snapshot.trashed)await drive.syncTextCopies(snapshot,fileID,same)
+   if(!same()){driveCheckRequested=true;return}
+   driveAligned.set(id,bookContent(snapshot))
   }
   driveState='Drive接続済み・比較完了'
   if($('driveStatus'))$('driveStatus').textContent=driveState
@@ -1194,7 +1205,7 @@ function sendDialog(){
   actions.unshift(['ChatGPTから受信',()=>receiveChatgpt(b)],['ChatGPTの受信先を設定・表示',()=>chatgptInboxSetup(b)])
   actions.unshift(['Driveに新規保存・上書きして感想を依頼',async()=>{
    try{toast('Driveに保存中…');const file=await drive.send(b,d)
-    if(book===b)handoff('Google Driveの「'+d.name+'」 https://drive.google.com/open?id='+file.id+'\n'+b.prompt)
+    if(book===b)handoff('Google Driveの「'+d.name+'」 https://drive.google.com/file/d/'+file.id+'/view\n'+b.prompt)
    }catch(e){report(e)}
   }])
   actions.push(['ChatGPT共有リンクを表示',async()=>{
@@ -1203,17 +1214,17 @@ function sendDialog(){
     if(book!==b)return
     dialog('ChatGPT共有リンク','<div class="stack"></div>')
     const panel=content.firstChild
-    if(links.fileURL){
-     panel.append(el('p','このリンクを他のChatGPTプロジェクトに貼り付けてください。'))
-     const label=el('label','作品全体の同期データ')
-     const field=el('input');field.readOnly=true;field.value=links.fileURL
-     field.setAttribute('aria-label','作品全体の共有リンク')
+    if(links.ready){
+     panel.append(el('p','他のChatGPTプロジェクトの「ソースを追加」に、作品フォルダのリンクを貼り付けてください。'))
+     const label=el('label','作品フォルダ（TXT '+links.count+' 件）')
+     const field=el('input');field.readOnly=true;field.value=links.folderURL
+     field.setAttribute('aria-label','作品フォルダの共有リンク')
      label.append(field)
-     panel.append(label,btn('共有リンクをコピー',()=>copy(links.fileURL),'primary'))
-    }else if(!links.count){
-     panel.append(el('p','まだ共有できる同期データがありません。Driveと同期してからリンクを取得してください。'),
+     panel.append(label,btn('共有リンクをコピー',()=>copy(links.folderURL),'primary'))
+    }else{
+     panel.append(el('p','共有TXTが最新の保存内容と一致していません。Driveと同期してください。'),
       btn('Driveと同期',()=>{modal.close();requestDriveCheck()},'primary'))
-    }else panel.append(el('p','同期ファイルが複数あるため、共有するファイルを特定できません。'))
+    }
    }catch(e){report(e)}
   }])
   for(const kind of ['ref','memo','plot'])actions.push([kinds[kind]+'をDriveから受信',async()=>{
