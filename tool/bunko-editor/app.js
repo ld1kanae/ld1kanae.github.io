@@ -1,6 +1,6 @@
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js?v=2'
-import * as drive from './drive.js?v=16'
+import * as drive from './drive.js?v=17'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
@@ -870,11 +870,11 @@ async function checkDriveBooks(){
   const snapshots=new Map()
   for(const [id,items] of groups){
    if(items.some(item=>!valid(item.data)))throw Error('Driveの本の形式を確認できません')
-   const sorted=[...items].sort((a,b)=>b.data.at-a.data.at||String(a.file.id).localeCompare(String(b.file.id)))
+   const sorted=[...items].sort((a,b)=>b.data.at-a.data.at||Number(b.file.space==='drive')-Number(a.file.space==='drive')||String(a.file.id).localeCompare(String(b.file.id)))
    const latest=sorted[0]
    if(sorted.some(item=>item.data.at===latest.data.at&&bookContent(item.data)!==bookContent(latest.data)))
     throw Error('Driveに同じ更新日時の異なる保存データがあるため、比較を中止しました')
-   snapshots.set(id,{...latest,files:items.map(item=>item.file)})
+   snapshots.set(id,{...latest,visible:sorted.find(item=>item.file.space==='drive')?.file,files:items.map(item=>item.file)})
   }
   // Read newer Drive snapshots first; no confirmation for identical content.
   for(const [id,item] of snapshots){
@@ -884,28 +884,31 @@ async function checkDriveBooks(){
    if(decision==='download'){
     await receive(driveSnapshot(item.data,local),true)
     if(failures.has(id))throw Error('Driveのデータを端末に保存できませんでした')
-    driveAligned.set(id,bookContent(item.data));drivePending.delete(id)
+    if(item.file.space==='drive'){driveAligned.set(id,bookContent(item.data));drivePending.delete(id)}
+    else driveAligned.delete(id)
    }else if(decision==='same'){
-    driveAligned.set(id,bookContent(item.data));drivePending.delete(id)
+    if(item.file.space==='drive'){driveAligned.set(id,bookContent(item.data));drivePending.delete(id)}
+    else driveAligned.delete(id)
    }else if(driveAligned.get(id)!==bookContent(item.data))driveAligned.delete(id)
   }
   for(const local of [...books]){
    if(!driveSafe()){driveCheckRequested=true;return}
    const item=snapshots.get(local.id),remote=item?.data
    const decision=driveDecision(local,remote)
-   if(decision!=='confirm'&&decision!=='create')continue
+   const migrate=decision==='same'&&item.file.space!=='drive'
+   if(decision!=='confirm'&&decision!=='create'&&!migrate)continue
    if(!remote)driveAligned.delete(local.id)
    const localContent=bookContent(local),remoteContent=remote?bookContent(remote):null
    // Do not ask again merely because revision IDs or Drive file versions changed.
    const declined=declinedDrive.get(local.id)
-   const automatic=canAutoUpload(local,remote)
+   const automatic=migrate||canAutoUpload(local,remote)
    if(!automatic&&declined?.local===localContent&&declined?.remote===remoteContent)continue
    const localTime=new Date(local.at).toLocaleString('ja-JP')
    const remoteTime=remote?new Date(remote.at).toLocaleString('ja-JP'):'Driveに保存データなし'
    const message='「'+local.name+'」\n端末：'+localTime+'\nDrive：'+remoteTime+'\n\n'+(remote?'クラウドデータに上書きしますか？':'クラウドに保存しますか？')
    if(!automatic&&!confirm(message)){declinedDrive.set(local.id,{local:localContent,remote:remoteContent});drivePending.delete(local.id);continue}
    if(!driveSafe()||!books.includes(local)){driveCheckRequested=true;return}
-   const snapshot=structuredClone(local),signature=snapshotSignature(snapshot)
+   const snapshot=structuredClone(migrate&&remote.at>local.at?remote:local),signature=snapshotSignature(local)
    await drive.writeSnapshot(snapshot,item,()=>{
     const current=books.find(b=>b.id===snapshot.id)
     return driveSafe()&&!!current&&snapshotSignature(current)===signature
@@ -988,7 +991,7 @@ function configDialog(){
   panel.append(details)
  }
  const help=el('a','Firebase の初期設定手順');help.href='bunko-editor/setup.html';help.target='_blank';help.rel='noopener'
- panel.append(help,el('small','ログアウト後も端末内の原稿は残ります。'),btn('旧Driveの原稿を取り込む・ChatGPT連携',driveDialog),btn('端末同士で直接同期する',peerDialog))
+ panel.append(help,el('small','ログアウト後も端末内の原稿は残ります。'),btn('Google Drive同期・ChatGPT連携',driveDialog),btn('端末同士で直接同期する',peerDialog))
 }
 
 function driveDialog(){
@@ -996,7 +999,7 @@ function driveDialog(){
  const panel=content.firstChild
  const state=el('small',driveState||(drive.clientID()?'Driveに再接続してください':'端末に保存中'))
  state.id='driveStatus';state.setAttribute('role','status')
- panel.append(el('b','ChatGPT連携・旧データの取り込み'),state)
+ panel.append(el('b','Drive同期・ChatGPT連携'),state)
  if(drive.driveReady()){
   panel.append(btn('Driveと端末を比較',()=>{modal.close();requestDriveCheck()},'primary'),btn('Driveとの接続を切る',()=>{drive.disconnect();driveDialog()}))
  }else{
@@ -1194,8 +1197,23 @@ function sendDialog(){
     if(book===b)handoff('Google Driveの「'+d.name+'」 https://drive.google.com/open?id='+file.id+'\n'+b.prompt)
    }catch(e){report(e)}
   }])
-  actions.push(['作品フォルダのリンクを表示',async()=>{
-   try{const url=await drive.folderURL(b);dialog('Drive の作品フォルダ','<input readonly>');content.firstChild.value=url;content.firstChild.select()}catch(e){report(e)}
+  actions.push(['Drive同期先のリンクを表示',async()=>{
+   try{
+    const links=await drive.syncLinks(b)
+    if(book!==b)return
+    dialog('Drive の同期先','<div class="stack"><label>作品フォルダ<input readonly aria-label="作品フォルダのリンク"></label></div>')
+    const panel=content.firstChild,input=panel.querySelector('input')
+    input.value=links.folderURL
+    panel.append(btn('フォルダのリンクをコピー',()=>copy(links.folderURL),'primary'))
+    if(links.fileURL){
+     const label=el('label','同期データ（本文・設定資料・メモ・プロット）')
+     const field=el('input');field.readOnly=true;field.value=links.fileURL
+     label.append(field);panel.append(label,btn('同期データのリンクをコピー',()=>copy(links.fileURL)))
+    }else if(!links.count){
+     panel.append(el('small','このフォルダにはまだ同期データがありません。Driveと同期してからリンクを共有してください。'),
+      btn('Driveと同期',()=>{modal.close();requestDriveCheck()}))
+    }else panel.append(el('small','同期ファイルが複数あるため、フォルダのリンクを使用してください。'))
+   }catch(e){report(e)}
   }])
   for(const kind of ['ref','memo','plot'])actions.push([kinds[kind]+'をDriveから受信',async()=>{
    try{
