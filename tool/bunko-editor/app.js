@@ -627,6 +627,20 @@ draft.onbeforeinput=e=>{
 }
 draft.oninput=()=>{if(!composing){record(before||snap());before=null}}
 draft.onkeydown=e=>{
+ if(draftVertical&&doc?.kind==='story'&&matchMedia('(max-width:900px) and (pointer:coarse)').matches&&!composing&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault()
+  const step=e.key==='ArrowLeft'?-1:1,a=draft.selectionStart,b=draft.selectionEnd,back=draft.selectionDirection==='backward'
+  const anchor=back?b:a,focus=back?a:b
+  const boundaries=[0]
+  let offset=0
+  const chars=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(draft.value),x=>x.segment):Array.from(draft.value)
+  for(const char of chars){offset+=char.length;boundaries.push(offset)}
+  const next=!e.shiftKey&&a!==b?(step<0?a:b):step<0?(boundaries.reverse().find(n=>n<focus)??0):(boundaries.find(n=>n>focus)??draft.value.length)
+  if(e.shiftKey)draft.setSelectionRange(Math.min(anchor,next),Math.max(anchor,next),next<anchor?'backward':'forward')
+  else draft.setSelectionRange(next,next)
+  scrollToFind(next,next)
+  return
+ }
  if((e.ctrlKey||e.metaKey)&&!e.isComposing&&['z','y'].includes(e.key.toLowerCase())){
   e.preventDefault();travel(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo')
  }
