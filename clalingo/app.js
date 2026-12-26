@@ -33,6 +33,34 @@ const art=`<svg class="art" aria-hidden="true" viewBox="0 0 170 130">
 <path fill="none" d="M94 53l5 23M43 54q25-5 38 1M47 61q21-4 36 1m25-6 20-8m-18 14 23-8" stroke-width="1.4"/>
 <g transform="rotate(38 85 34)"><path fill="#f8bf52" d="M79-3h12v59l-6 13-6-13Z"/><path fill="#ed8060" d="M79 6V-4q6-4 12 0V6Z"/><path fill="#fff5d4" d="M79 56l6 13 6-13Z"/><path d="M85 62v7m0-59v42"/></g></g></svg>`
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+// Readings are scoped to complete vocabulary entries, never free-form user text.
+const readings=new Map(Object.entries({
+ 眷属:'けんぞく',煽り:'あお',誤謬:'ごびゅう',幇助:'ほうじょ',悋気:'りんき',
+ 躊躇:'ちゅうちょ',智者:'ちしゃ',貫禄:'かんろく',狼藉者:'ろうぜきしゃ',干戈:'かんか',
+ 須臾:'しゅゆ',鷹揚:'おうよう',諒解:'りょうかい',伎倆:'ぎりょう',膠着状態:'こうちゃくじょうたい',
+ 山稜:'さんりょう',偸盗:'とうとう',謀叛:'むほん',四阿:'あずまや',曖昧模糊:'あいまいもこ',
+ 朧気:'おぼろげ',眼瞼:'がんけん',曠野:'こうや',嬰児:'えいじ',捲土重来:'けんどちょうらい',
+ 矜恃:'きょうじ',瑕疵:'かし',晦冥:'かいめい',終焉:'しゅうえん',喧噪:'けんそう',
+ 狼煙:'のろし',烽火:'ほうか',死屍:'しし',正鵠:'せいこく',無聊:'ぶりょう',
+ 疱瘡:'ほうそう',誹謗:'ひぼう',佇まい:'たたず',儲け:'もう',贋物:'にせもの',
+ 屍骸:'しがい',蘇り:'よみがえ',丑寅:'うしとら',呻き:'うめ',唸り声:'うな ごえ',
+ 撞着:'どうちゃく',賑わい:'にぎ',顔馴染み:'かおなじ',凍瘡:'とうそう',凋落:'ちょうらく',
+ 喧嘩:'けんか',斟酌:'しんしゃく',奸計:'かんけい',痙攣:'けいれん',蒼天:'そうてん',
+ 蒼穹:'そうきゅう',碧天:'へきてん',永訣:'えいけつ',瞋恚:'しんい',諧謔:'かいぎゃく',
+ 些少:'さしょう',一毫:'いちごう',繋がり:'つな',贋作:'がんさく',噂話:'うわさばなし',
+ 礼讃:'らいさん',騒擾:'そうじょう',手前味噌:'てまえみそ',分娩:'ぶんべん',飛沫:'ひまつ',
+ 悶着:'もんちゃく',揉め事:'も ごと',安堵:'あんど',恍惚:'こうこつ',寂寥:'せきりょう'
+}))
+function annotated(word){
+ const reading=readings.get(word)
+ if(!reading)return esc(word)
+ const kana=reading.split(' ')
+ return esc(word).replace(/[一-龯々]+/gu,part=>`<ruby>${part}<rt>${kana.shift()}</rt></ruby>`)
+}
+function solution(x,highlight=false){
+ const word=annotated(x.a[0]),answer=highlight?'<mark>'+word+'</mark>':word
+ return x.k?answer+'　'+annotated(x.t):annotated(x.t)+' ≒ '+answer
+}
 const day=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 let key='clalingo-v1'
 function loadDB(name){
@@ -103,13 +131,13 @@ function home(){
 }
 function review(){
  let ids=[...new Set([...db.miss,...db.marks])].filter(i=>quiz[i])
- return '<h1>復習</h1>'+(ids.length?button('review',ids.length+'問を復習する '+icon('go'),'primary')+ids.map(i=>`<section><header><b>${kinds[items[i].k]}　${db.miss.includes(i)?'前回不正解':''}</b>${mark(i)}</header>${button('one:'+i,items[i].t+icon('go'),'row')}</section>`).join(''):'<section>復習する問題はありません。<p>間違えた問題と、右上のしおりを押した問題がここに入ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
+ return '<h1>復習</h1>'+(ids.length?button('review',ids.length+'問を復習する '+icon('go'),'primary')+ids.map(i=>`<section><header><b>${kinds[items[i].k]}　${db.miss.includes(i)?'前回不正解':''}</b>${mark(i)}</header>${button('one:'+i,'<span>'+annotated(items[i].t)+'</span>'+icon('go'),'row')}</section>`).join(''):'<section>復習する問題はありません。<p>間違えた問題と、右上のしおりを押した問題がここに入ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
 }
 function notes(){
  const records=db.log
  return '<h1>ノート</h1>'+(typeof cloud==='undefined'?'':cloud.panel())+Object.entries(db.draft).map(([i,v])=>`<section><small>以前の下書き</small><div class="answer">${esc(v)}</div></section>`).join('')+
  (db.log.length?button('export','全記録を保存 ↓','link'):'')+
- (records.length?records.map(({i,date,answer,ok})=>!quiz[i]?`<section><small>${date}　以前の回答</small><div class="answer">${esc(answer)}</div></section>`:`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${items[i].t}</p><div class="answer">${esc(answer)}</div><details><summary>正解と出典</summary><p>${items[i].h}</p>${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
+ (records.length?records.map(({i,date,answer,ok})=>!quiz[i]?`<section><small>${date}　以前の回答</small><div class="answer">${esc(answer)}</div></section>`:`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${annotated(items[i].t)}</p><div class="answer">${annotated(answer)}</div><details><summary>正解と出典</summary><p>${solution(items[i])}</p>${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
 }
 function begin(queue,mode=null){queue=queue.filter(i=>quiz[i]);if(!queue.length)return;run={queue,total:queue.length,results:[],mode};screen()}
 function exercise(){
@@ -122,12 +150,12 @@ function exercise(){
  }
  const order=shuffle([0,...shuffle(x.a.slice(1).map((_,i)=>i+1)).slice(0,2)])
  main.innerHTML=header(kinds[x.k]+'　'+(total-queue.length+1)+' / '+total)+
- `<h1 class="q">${x.q}</h1><section class="quote vocab${x.k}">${x.t}</section>`+
- (result?`<small>あなたの回答</small><div class="answer">${esc(result.answer)}</div>
- <section class="feedback"><b>${result.ok?'正解':'正解は「'+x.a[0]+'」'}</b><p class="quote">${x.h.replace(x.a[0],"<mark>"+x.a[0]+"</mark>")}</p>${source(x)}
+ `<h1 class="q">${x.q}</h1><section class="quote vocab${x.k}">${annotated(x.t)}</section>`+
+ (result?`<small>あなたの回答</small><div class="answer">${annotated(result.answer)}</div>
+ <section class="feedback"><b>${result.ok?'正解':'正解は「'+annotated(x.a[0])+'」'}</b><p class="quote">${solution(x,true)}</p>${source(x)}
  ${result.ok?'':'<small>復習に追加しました</small>'}</section>
  ${button('next',(queue.length===1?'結果を見る':'次の問題')+icon('go'),'primary')}`:
- order.map(n=>button('pick:'+n,x.a[n],'option')).join(''))+
+ order.map(n=>button('pick:'+n,'<span>'+annotated(x.a[n])+'</span>','option')).join(''))+
  (!result&&total===1&&tab===0?button('other','別の問題に替える','link'):'')
 }
 document.onclick=e=>{
