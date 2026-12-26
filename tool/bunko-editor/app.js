@@ -141,6 +141,44 @@ const deferred=new Map()
 const dirty=()=>!!doc&&working!==doc.text
 const viewDoc=d=>d===doc?{...d,text:working}:d
 const viewBook=()=>({...book,docs:book.docs.map(viewDoc)})
+// Recovery copies are local, independent of the saved manuscript and cloud sync.
+const recoveryKey=id=>'bunko:recovery:v1:'+id
+let recoveryWarning=false
+function clearRecovery(id){
+ try{localStorage.removeItem(recoveryKey(id))}catch{}
+}
+function backupDraft(){
+ if(!book||!doc||saving||composing)return
+ try{
+  if(draft.value===doc.text){clearRecovery(doc.id);return}
+  localStorage.setItem(recoveryKey(doc.id),JSON.stringify({book:book.id,doc:doc.id,text:draft.value,at:Date.now(),start:draft.selectionStart,end:draft.selectionEnd}))
+  recoveryWarning=false
+ }catch{
+  if(!recoveryWarning){recoveryWarning=true;toast('自動バックアップを保存できません。手動保存してください。')}
+ }
+}
+function offerRecovery(){
+ if(!book||!doc||dirty()||modal.open)return
+ let r
+ try{r=JSON.parse(localStorage.getItem(recoveryKey(doc.id))||'null')}catch{return}
+ if(!r||r.book!==book.id||r.doc!==doc.id||typeof r.text!=='string')return
+ if(r.text===doc.text){clearRecovery(doc.id);return}
+ const b=book,d=doc
+ if(confirm('「'+b.name+'」 '+d.name+'\n前回の未保存の原稿があります。復元しますか？\nバックアップ：'+new Date(r.at).toLocaleString('ja-JP')+'\nキャンセルするとバックアップを残したまま開きます。')){
+  if(book!==b||doc!==d)return
+  const state=snap()
+  draft.value=r.text
+  draft.setSelectionRange(r.start||0,r.end||0)
+  record(state)
+  if(d.kind!=='story')setCode(true)
+  toast('未保存の原稿を復元しました')
+ }else{
+  // Preserve the declined copy until an explicit edit or save.
+  return
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty())backupDraft()})
+addEventListener('pagehide',()=>{if(dirty())backupDraft()})
 function drain(){
  if(dirty()||composing||saving)return
  const updates=[...deferred.values()]
@@ -159,6 +197,8 @@ async function manualSave(){
  await save(b,{id:d.id,text:d.text,history})
  saving=false
  if(failures.has(b.id)){d.text=prior;rollback()}
+ else if(working===d.text)clearRecovery(d.id)
+ if(dirty())backupDraft()
  status(b,savedLabel(b))
  if(!failures.has(b.id))toast(savedLabel(b))
  drain()
@@ -170,7 +210,7 @@ function leave(next){
  choices('未保存の変更があります',[
   ['保存して移動',async()=>{if(await manualSave())next()}],
   ['変更を破棄して移動',()=>{
-   working=doc.text;draft.value=working;histories.delete(doc.id)
+   clearRecovery(doc.id);working=doc.text;draft.value=working;histories.delete(doc.id)
    history={undo:[],redo:[]};stats();status(book,savedLabel(book))
    next();drain()
   }],
@@ -318,6 +358,7 @@ function select(d){
  draft.setSelectionRange(a,b);restoreDraftScroll(y,x)
  stats();out.scrollTop=out.scrollLeft=0
  setRoute()
+ offerRecovery()
 }
 function setCode(open,route=true){
  const enabled=!!(open&&doc&&doc.kind!=='story')
@@ -607,7 +648,7 @@ function record(state){
  history.redo=[];changed()
 }
 function changed(){
- working=draft.value;stats();refresh(doc);status(book,savedLabel(book));updateFind()
+ working=draft.value;backupDraft();stats();refresh(doc);status(book,savedLabel(book));updateFind()
  if(!dirty())queueMicrotask(drain)
  clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,300)
 }
@@ -1493,7 +1534,7 @@ async function start(){
    driveDialog()
    resumeLogin().then(()=>{const id=sessionStorage.getItem('bunko:share-after-login');sessionStorage.removeItem('bunko:share-after-login');if(id&&book?.id===id){modal.close();showShareLinks(book)}else driveDialog()}).catch(e=>{sessionStorage.removeItem('bunko:share-after-login');driveState=e.message;driveDialog()})
   }
- }else if(drive.restoreOnOpen()){
+ }else if(!dirty()&&drive.restoreOnOpen()){
   syncState()
   return true
  }
