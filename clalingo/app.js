@@ -46,12 +46,24 @@ function save(){
 }
 const button=(act,title,cls='',attrs='')=>`<button class="${cls}" data-act="${act}" ${attrs}>${title}</button>`
 const mark=i=>button('mark:'+i,icon('mark',db.marks.includes(i)),'square','aria-label="復習用に保存" aria-pressed="'+db.marks.includes(i)+'"')
-const pool=k=>quiz.map((x,i)=>i).filter(i=>items[i]?.k===k)
-const last=i=>{const ix=db.log.findIndex(x=>x.i===i);return ix<0?Infinity:ix}
-function choose(k,skip=[]){
- return pool(k).filter(i=>!skip.includes(i)).sort((a,b)=>last(b)-last(a))[0]
+const pool=k=>quiz.flatMap((x,i)=>x&&(k===-1||x.k===k)?[i]:[])
+let batch=10
+try{const stored=Number(localStorage.getItem('clalingo-count'));if([10,20,50,400].includes(stored))batch=stored}catch{}
+function shuffle(a){
+ for(let n=a.length-1;n>0;n--){
+  const j=Math.floor(Math.random()*(n+1))
+  ;[a[n],a[j]]=[a[j],a[n]]
+ }
+ return a
 }
-const source=x=>x.s==null?'':`<a href="https://www.aozora.gr.jp/cards/${sources[x.s][1]}.html" target="_blank" rel="noopener">青空文庫　${sources[x.s][0]} ↗</a>`
+function practice(k){
+ const age=new Map()
+ db.log.forEach((r,n)=>{if(!age.has(r.i))age.set(r.i,n)})
+ const ids=shuffle(pool(k))
+ ids.sort((a,b)=>(age.get(b)??Infinity)-(age.get(a)??Infinity))
+ begin(ids.slice(0,batch),k)
+}
+const source=x=>`<a href="https://bond-lab.github.io/wnja/jpn/downloads.html${x.k?'':'#synonymsdatabase'}" target="_blank" rel="noopener">日本語WordNet${x.k?' 1.1':' 同義語データベース 1.0'} ↗</a>`
 function themeButton(){
  const dark=document.documentElement?.dataset.theme==='dark'
  const label=dark?'ライトモードに切り替え':'ダークモードに切り替え'
@@ -78,12 +90,16 @@ function screen(){
 }
 function home(){
  const today=db.log.filter(x=>x.date===day()).length
- const n=Math.min(today,3)
- return `<section class="hero">${art}<b>今日の練習</b><div class="score">${today} <span>${today>3?"問":"/ 3 問"}</span></div>
- <div class="track"><div style="width:${n/3*100}%"></div></div>
- ${button('start', (today>=3?'もう3問解く':today?'続きから解く':'3問スタート')+icon('go'),'primary')}</section>
- <h2>作品を選ぶ<small>1問ずつ練習</small></h2>
- <div class="grid">${kinds.map((name,k)=>button('kind:'+k,`<span class="tile t${k}">${icon(k)}</span><span>${sources[k][0].split("『")[1].slice(0,-1)}<small>${name} · ${pool(k).length}問</small></span>`,'card')).join('')}</div>`
+ const done=new Set(db.log.filter(r=>quiz[r.i]).map(r=>r.i))
+ return `<section class="hero">${art}<b>今日の練習</b><div class="score">${today} <span>問</span></div>
+ <small>挑戦済み　${done.size} / ${vocab.length}問</small>
+ <div class="track"><div style="width:${done.size/vocab.length*100}%"></div></div>
+ ${button('start', 'ミックス · '+batch+'問スタート'+icon('go'),'primary')}</section>
+ <h2>連続練習<small>未回答を優先</small></h2>
+ <div class="counts">${[10,20,50,400].map(n=>button('count:'+n,n===400?'全問':n+'問',batch===n?'selected':'','aria-pressed="'+(batch===n)+'"')).join('')}</div>
+ <h2>分野を選ぶ<small>全${vocab.length}問</small></h2>
+ <div class="grid">${kinds.map((name,k)=>button('kind:'+k,`<span class="tile t${k}">${icon(k)}</span><span>${name}<small>${pool(k).filter(i=>done.has(i)).length} / ${pool(k).length}問</small></span><span class="end">${Math.min(batch,pool(k).length)}問 ${icon('go')}</span>`,'card')).join('')}</div>
+ <a class="license" href="wordnet-license.txt" target="_blank" rel="noopener">日本語WordNet · ライセンス</a>`
 }
 function review(){
  let ids=[...new Set([...db.miss,...db.marks])].filter(i=>quiz[i])
@@ -93,21 +109,22 @@ function notes(){
  const records=db.log
  return '<h1>ノート</h1>'+(typeof cloud==='undefined'?'':cloud.panel())+Object.entries(db.draft).map(([i,v])=>`<section><small>以前の下書き</small><div class="answer">${esc(v)}</div></section>`).join('')+
  (db.log.length?button('export','全記録を保存 ↓','link'):'')+
- (records.length?records.map(({i,date,answer,ok})=>!quiz[i]?`<section><small>${date}　以前の回答</small><div class="answer">${esc(answer)}</div></section>`:`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${items[i].t}</p><div class="answer">${esc(answer)}</div><details><summary>原文を見る</summary><p>${items[i].h}</p>${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
+ (records.length?records.map(({i,date,answer,ok})=>!quiz[i]?`<section><small>${date}　以前の回答</small><div class="answer">${esc(answer)}</div></section>`:`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${items[i].t}</p><div class="answer">${esc(answer)}</div><details><summary>正解と出典</summary><p>${items[i].h}</p>${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
 }
-function begin(queue){queue=queue.filter(i=>quiz[i]);if(!queue.length)return;run={queue,total:queue.length,results:[]};screen()}
+function begin(queue,mode=null){queue=queue.filter(i=>quiz[i]);if(!queue.length)return;run={queue,total:queue.length,results:[],mode};screen()}
 function exercise(){
  let {queue,total,result}=run,i=queue[0],x=items[i]
  if(!x){
- main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1>${run.results.map(r=>'<p>'+kinds[items[r.i].k]+'　'+(r.ok?'正解':'復習に追加')+'</p>').join('')}${button('tab:0','練習に戻る','primary')}${button('tab:2','記録を見る','link')}</section>`
+ main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1>${'<p>正解　'+run.results.filter(r=>r.ok).length+' / '+total+'</p>'}
+ ${run.mode!==null?button('kind:'+run.mode,'続けて解く '+icon('go'),'primary'):''}
+ ${button('tab:0','練習に戻る','link')}${button('tab:2','記録を見る','link')}</section>`
  return
  }
- const order=[0,1,2]
- for(let a=2;a>0;a--){let b=Math.floor(Math.random()*(a+1));[order[a],order[b]]=[order[b],order[a]]}
+ const order=shuffle([0,...shuffle(x.a.slice(1).map((_,i)=>i+1)).slice(0,2)])
  main.innerHTML=header(kinds[x.k]+'　'+(total-queue.length+1)+' / '+total)+
- `<h1 class="q">${x.q}</h1><section class="quote">${x.t}${source(x)}</section>`+
+ `<h1 class="q">${x.q}</h1><section class="quote vocab${x.k}">${x.t}</section>`+
  (result?`<small>あなたの回答</small><div class="answer">${esc(result.answer)}</div>
- <section class="feedback"><b>${result.ok?'正解':'正解は「'+x.a[0]+'」'}</b><p class="quote">${x.h.replace(x.a[0],"<mark>"+x.a[0]+"</mark>")}</p>
+ <section class="feedback"><b>${result.ok?'正解':'正解は「'+x.a[0]+'」'}</b><p class="quote">${x.h.replace(x.a[0],"<mark>"+x.a[0]+"</mark>")}</p>${source(x)}
  ${result.ok?'':'<small>復習に追加しました</small>'}</section>
  ${button('next',(queue.length===1?'結果を見る':'次の問題')+icon('go'),'primary')}`:
  order.map(n=>button('pick:'+n,x.a[n],'option')).join(''))+
@@ -127,20 +144,19 @@ document.onclick=e=>{
  $('[data-act="theme"]').focus({preventScroll:true})
  return
  case 'help':
- dlg.innerHTML='<h2>使い方</h2><p>「今日の練習」は1日3問が目安です。作品別の練習や復習も加算されます。</p><p>原文にある語句を選ぶと、青空文庫の本文が表示されます。しおりで復習に追加できます。</p><p>ノートからGoogleでログインすると、端末にある回答履歴も含め、起動時と回答時に自動で同期します。下書き・しおりは端末別です。ログアウト後も端末内に保存データが残ります。ノートで全記録をテキストに保存できます。</p><p>AndroidのChromeではメニューから「ホーム画面に追加」を選んでください。</p>'+button('close','閉じる','primary')
+ dlg.innerHTML='<h2>使い方</h2><p>問題数を選び、ミックスまたは分野別で練習します。分野の問題数が設定より少ない場合は全問出題します。</p><p>出典は日本語WordNet 1.1と同義語データベース 1.0です。誤答は復習に入ります。</p><p>ノートからGoogleでログインすると、端末にある回答履歴も含め、起動時と回答時に自動で同期します。下書き・しおりは端末別です。ログアウト後も端末内に保存データが残ります。ノートで全記録をテキストに保存できます。</p><p>AndroidのChromeではメニューから「ホーム画面に追加」を選んでください。</p>'+button('close','閉じる','primary')
  dlg.showModal();return
  case 'close':dlg.close();return
  case 'tab':tab=n;run=null;break
  case 'home':run=null;break
  case 'review':return begin([...new Set([...db.miss,...db.marks])].filter(i=>quiz[i]))
  case 'one':return begin([n])
- case 'kind':return begin([choose(n)])
- case 'start':{
- let today=db.log.filter(r=>r.date===day()).length
- const count=today>=3?3:3-today
- const queue=[]
- for(const k of [0,1,2].slice(-count))queue.push(choose(k,queue))
- return begin(queue)}
+ case 'count':
+ batch=n
+ try{localStorage.setItem('clalingo-count',String(n))}catch{}
+ break
+ case 'kind':return practice(n)
+ case 'start':return practice(-1)
  case 'mark':
  if(db.marks.includes(n))db.marks=db.marks.filter(id=>id!==n)
  else db.marks.push(n)
