@@ -1,6 +1,6 @@
 // Only completed answers leave this browser. Rewrites invalidate one answer ID.
 function validRecord(r){
- return r && Number.isInteger(r.i) && !!items[r.i] && typeof r.answer==='string' &&
+ return r && Number.isInteger(r.i) && r.i>=0 && r.i<items.length && typeof r.answer==='string' &&
  typeof r.ok==='boolean' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) &&
  typeof r.date==='string' && Number.isSafeInteger(r.time) && r.time>=0
 }
@@ -19,18 +19,26 @@ function mergeHistory(state,rows){
  for(const r of state.log)if(!latest.has(r.i))latest.set(r.i,r.ok)
  state.miss=[...latest].filter(([,ok])=>!ok).map(([i])=>i)
 }
+function labelID(s){let n=0;for(const c of s)n=(Math.imul(n,31)+c.codePointAt(0))>>>0;return n}
+const oldIDs=[2091965329,1001934161,3718985289,4271578344,424994808,139349054,3276961724,2588477657,4080882951,3698948626,882083399,1627624669,549044024,2546787453,1904369623,2892910950,985380368,3142731185,584095358,697539288,2825492176,2166127693,2019784520,3897024896,4201595618,1964908581,612740123,228302016,4063533172,2021110213,941745219,2372071503,553052720,2590483771,2313887330,3036173232,3258543667,534588499,2066563666,2884653204,2819998935,4003521507,3051286602,4174494278,815454047,3661740826,3642036808,2722060656,3232294849,2055663715,3744978771,1402162174,3098877999,3330528420]
 function legacyRows(text){
  const parsed=text.replace(/^\uFEFF/,'').replaceAll('\r\n','\n').trimEnd().split(/\n\n(?=\d{4}-\d{2}-\d{2}\n)/)
  return parsed.map((block,index)=>{
   const date=block.slice(0,10)
-  for(const [i,x] of items.entries()){
-   const start=[date,kinds[x.k],x.q||block.split('\n')[2],x.t,'回答　'].join('\n')
-   const lines=[1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1,3,3,4,2][i-24]
-   const end=x.a?'\n'+[x.a[0],x.h].join('\n'):'\n'+block.split('\n').slice(block.endsWith('\n\n記録')?-2:-1-lines).join('\n')
-   if(!block.startsWith(start)||!block.endsWith(end))continue
-   const answer=block.slice(start.length,-end.length)
+  const fields=block.split('\n')
+  if(fields[1]==='以前の回答'){
+   const r={i:Number(fields[2]),date,answer:fields.slice(4).join('\n').slice(3),ok:fields[3]==='○',time:Date.parse(date+'T12:00:00Z')-index}
+   if(validRecord(r))return r
+   throw Error('format')
+  }
+  const old=oldIDs.indexOf(labelID(fields[3]||''))
+  const i=old>=0?old:items.findIndex(x=>x?.t===fields[3])
+  if(i>=0 && fields[4]?.startsWith('回答　')){
+   const lengths=[1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1,3,3,4,2]
+   const count=block.endsWith('\n\n記録')?1:(lengths[i-24]||1)
+   const answer=fields.slice(4,-1-count).join('\n').slice(3)
    const time=Date.parse(date+'T12:00:00Z')-index
-   const r={i,date,answer,ok:!x.a||x.a[0]===answer,time}
+   const r={i,date,answer,ok:(i>=24&&i<54)||fields.at(-2)===answer,time}
    if(validRecord(r))return r
   }
   throw Error('format')
