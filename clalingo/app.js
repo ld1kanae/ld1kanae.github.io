@@ -137,26 +137,43 @@ function notes(){
  const records=db.log
  return '<h1>ノート</h1>'+(typeof cloud==='undefined'?'':cloud.panel())+Object.entries(db.draft).map(([i,v])=>`<section><small>以前の下書き</small><div class="answer">${esc(v)}</div></section>`).join('')+
  (db.log.length?button('export','全記録を保存 ↓','link'):'')+
- (records.length?records.map(({i,date,answer,ok})=>!quiz[i]?`<section><small>${date}　以前の回答</small><div class="answer">${esc(answer)}</div></section>`:`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${annotated(items[i].t)}</p><div class="answer">${annotated(answer)}</div><details><summary>正解と出典</summary><p>${solution(items[i])}</p>${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
+ (records.length?records.map(({i,date,answer,ok})=>!quiz[i]?`<section><small>${date}　以前の回答</small><div class="answer">${esc(answer)}</div></section>`:`<section><small>${date}　${kinds[items[i].k]}　${verdict(ok)}</small><p>${annotated(items[i].t)}</p><div class="answer">${annotated(answer)}</div><details><summary>正解と出典</summary><p>${solution(items[i])}</p>${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
 }
 function begin(queue,mode=null){queue=queue.filter(i=>quiz[i]);if(!queue.length)return;run={queue,total:queue.length,results:[],mode};screen()}
+function verdict(ok){
+ return `<span class="verdict ${ok?'right':'wrong'}"><span aria-hidden="true">${ok?'○':'×'}</span>${ok?'正解':'不正解'}</span>`
+}
+function feedback(x,result,last){
+ const {answer,ok}=result
+ return `<h1 class="judgment" tabindex="-1">${verdict(ok)}</h1>
+ <section class="comparison">
+  <div class="prompt"><small>${x.q}</small>${annotated(x.t)}</div>
+  ${ok?'':`<div class="choice-line wrong"><b>あなたの回答</b><span>${annotated(answer)}</span></div>`}
+  <div class="choice-line right"><b>${ok?'あなたの回答':'正解'}</b><span>${annotated(x.a[0])}</span></div>
+ </section>
+ ${ok?'':'<small class="hint">復習に追加しました</small>'}
+ ${button('next',(last?'結果を見る':'次の問題')+icon('go'),'primary')}
+ ${source(x)}`
+}
 function exercise(){
  let {queue,total,result}=run,i=queue[0],x=items[i]
  if(!x){
- main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1>${'<p>正解　'+run.results.filter(r=>r.ok).length+' / '+total+'</p>'}
+ main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1><div class="tally">${[true,false].map(ok=>`<div>${verdict(ok)}<b>${run.results.filter(r=>r.ok===ok).length}問</b></div>`).join('')}</div>
  ${run.mode!==null?button('kind:'+run.mode,'続けて解く '+icon('go'),'primary'):''}
  ${button('tab:0','練習に戻る','link')}${button('tab:2','記録を見る','link')}</section>`
  return
  }
+ const top=header(kinds[x.k]+'　'+(total-queue.length+1)+' / '+total)
+ if(result){
+  main.innerHTML=top+feedback(x,result,queue.length===1)
+  $('.judgment')?.focus?.({preventScroll:true})
+  return
+ }
  const order=shuffle([0,...shuffle(x.a.slice(1).map((_,i)=>i+1)).slice(0,2)])
- main.innerHTML=header(kinds[x.k]+'　'+(total-queue.length+1)+' / '+total)+
+ main.innerHTML=top+
  `<h1 class="q">${x.q}</h1><section class="quote vocab${x.k}">${annotated(x.t)}</section>`+
- (result?`<small>あなたの回答</small><div class="answer">${annotated(result.answer)}</div>
- <section class="feedback"><b>${result.ok?'正解':'正解は「'+annotated(x.a[0])+'」'}</b><p class="quote">${solution(x,true)}</p>${source(x)}
- ${result.ok?'':'<small>復習に追加しました</small>'}</section>
- ${button('next',(queue.length===1?'結果を見る':'次の問題')+icon('go'),'primary')}`:
- order.map(n=>button('pick:'+n,'<span>'+annotated(x.a[n])+'</span>','option')).join(''))+
- (!result&&total===1&&tab===0?button('other','別の問題に替える','link'):'')
+ order.map(n=>button('pick:'+n,'<span>'+annotated(x.a[n])+'</span>','option')).join('')+
+ (total===1&&tab===0?button('other','別の問題に替える','link'):'')
 }
 document.onclick=e=>{
  const btn=e.target.closest('button')
