@@ -62,3 +62,19 @@ dialog::backdrop{background:#14302966}
 #notice:not(:empty){position:fixed;top:0;background:#fff0d6;padding:6px;font-size:13px}
 @media(max-width:380px){.card{padding:11px 7px;font-size:14px;gap:6px}.tile{width:32px;height:34px}.grid{gap:7px}.card small{font-size:11px}.hero{padding:16px}.card span{overflow-wrap:anywhere}}
 @media(max-height:760px){main{padding-top:6px}header{margin-bottom:6px}.card{min-height:71px;padding-block:9px}h2{margin:16px 0 10px}.hero{padding-block:12px}.track{margin-bottom:14px}}
+.tools{display:flex}
+:root[data-theme=dark]{
+ color-scheme:dark;--ink:#e6f1eb;--green:#8bdcbb;--muted:#aec4ba;--line:#35483f;--paper:#101916
+}
+:where([data-theme=dark]) :is(section,dialog,.option,.card,textarea,.row,nav){background:#1a2823}
+[data-theme=dark] :is(.hero,.feedback){background:#213c32;color:var(--ink)}
+[data-theme=dark] .score span,[data-theme=dark] textarea::placeholder{color:var(--muted)}
+[data-theme=dark] .track{background:#4c695d}
+[data-theme=dark] .primary{color:#0b3126}
+[data-theme=dark] :is(.on svg,.active,.tile){background:#294a3d;color:var(--green)}
+[data-theme=dark] :is(.t1,.t6){background:#273b53;color:#b2d2ff}
+[data-theme=dark] :is(.t2,.t7,#notice:not(:empty)){background:#4d3923;color:#ffd28a}
+[data-theme=dark] :is(.t3,.t4){background:#50322d;color:#ffb5a3}
+[data-theme=dark] .t5{background:#3e3350;color:#d6baff}
+[data-theme=dark] .art ellipse{fill:#10251d}
+[data-theme=dark] dialog::backdrop{background:#030905aa}

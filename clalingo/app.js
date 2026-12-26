@@ -1,5 +1,7 @@
 const $=s=>document.querySelector(s), main=$('main'),nav=$('nav'),dlg=$('dialog')
 const paths={
+moon:'M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z',
+sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
 home:'M3 10l9-7 9 7v10H15v-7H9v7H3Z',
 repeat:'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2',
 notes:'M6 3h14v18H6a2 2 0 0 1-2-2V5q0-2 2-2M8 3v18m4-13h5m-5 4h4',
@@ -44,6 +46,17 @@ function choose(k){
  return pool(k).sort((a,b)=>Number(b in db.draft)-Number(a in db.draft)||last(b)-last(a))[0]
 }
 const source=x=>x.s==null?'':`<a href="https://www.aozora.gr.jp/cards/${sources[x.s][1]}.html" target="_blank" rel="noopener">青空文庫　${sources[x.s][0]} ↗</a>`
+function themeButton(){
+ const dark=document.documentElement?.dataset.theme==='dark'
+ const label=dark?'ライトモードに切り替え':'ダークモードに切り替え'
+ return button('theme',icon(dark?'sun':'moon'),'square','aria-label="'+label+'" title="'+label+'"')
+}
+function refreshTheme(){
+ applyTheme()
+ const control=$('[data-act="theme"]')
+ if(control)control.outerHTML=themeButton()
+}
+window.matchMedia && systemTheme.addEventListener('change',refreshTheme)
 function header(title){
  return '<header>'+button('home',icon('back'),'square','aria-label="戻る"')+'<b>'+title+'</b>'+(run?.queue.length?mark(run.queue[0]):'<i></i>')+'</header>'
 }
@@ -53,7 +66,7 @@ function screen(){
  nav.innerHTML=['練習','復習','ノート'].map((n,i)=>button('tab:'+i,icon(['home','repeat','notes'][i])+n,i===tab?'on':'')).join('')
  if(run) exercise()
  else{
- main.innerHTML='<header><strong><img src="192.png" alt="">Clalingo</strong>'+button('help',icon('info'),'square','aria-label="使い方"')+'</header>' + [home,review,notes][tab]()
+ main.innerHTML='<header><strong><img src="192.png" alt="">Clalingo</strong><div class="tools">'+themeButton()+button('help',icon('info'),'square','aria-label="使い方"')+'</div></header>' + [home,review,notes][tab]()
  }
  window.scrollTo(0,0)
 }
@@ -116,6 +129,12 @@ document.onclick=e=>{
  const [act,arg]=btn.dataset.act.split(':'),n=Number(arg)
  let i=run?.queue[0],x=items[i]
  switch(act){
+ case 'theme':
+ preference=document.documentElement.dataset.theme==='dark'?'light':'dark'
+ try{localStorage.setItem('clalingo-theme',preference)}catch{}
+ refreshTheme()
+ $('[data-act="theme"]').focus({preventScroll:true})
+ return
  case 'help':
  dlg.innerHTML='<h2>使い方</h2><p>「今日の練習」は1日3問が目安です。分野別の練習や復習も加算されます。</p><p>選択式は答えをタップすると解説が出ます。記述式は作例と比べて自分で確認します。しおりで復習に追加できます。</p><p>回答と下書きはこのブラウザに保存します。サイトデータを消すと記録も消えます。ノートで全記録をテキストに保存できます。</p><p>AndroidのChromeではメニューから「ホーム画面に追加」を選んでください。</p>'+button('close','閉じる','primary')
  dlg.showModal();return
