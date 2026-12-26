@@ -879,6 +879,8 @@ function queueDriveSave(b){
 }
 function canAutoUpload(local,remote){
  // A deliberate save may update its known predecessor, never an unrelated divergent copy.
+ if(!remote)return true
+ if(compare(local,remote)==='local'&&remote.at<local.at)return true
  if(drivePending.get(local.id)!==local.rev)return false
  return !remote||remote.at<local.at&&(
   driveAligned.get(local.id)===bookContent(remote)||compare(local,remote)==='local'
@@ -1264,6 +1266,27 @@ async function receiveChatgpt(b){
   toast(added.length+' 件を取り込みました'+warning)
  }catch(e){report(e)}finally{receivingChatgpt=false}
 }
+async function showShareLinks(b){
+ if(!drive.driveReady()){
+  if(!drive.clientID()){driveDialog();return}
+  if(dirty()||saving||pending||failures.size){toast('再接続する前に原稿を保存してください');return}
+  sessionStorage.setItem('bunko:share-after-login',b.id)
+  drive.redirectLogin(drive.clientID());return
+ }
+ requestDriveCheck()
+ try{
+  const links=await drive.syncLinks(b)
+  if(book!==b)return
+  dialog('ChatGPT共有リンク','<div class="stack"></div>')
+  const panel=content.firstChild
+  if(links.folderURL){
+   panel.append(el('p',links.ready?'作品フォルダのリンクをChatGPTに追加してください。':'共有ファイルを更新待ちです。リンクは同じまま使用できます。'))
+   const field=el('input');field.readOnly=true;field.value=links.folderURL
+   field.setAttribute('aria-label','作品フォルダの共有リンク')
+   panel.append(field,btn('共有リンクをコピー',()=>copy(links.folderURL),'primary'))
+  }else panel.append(el('p','作品フォルダを準備中です。同期完了後に共有リンクを開いてください。'))
+ }catch(e){report(e)}
+}
 function sendDialog(){
  const b=book,d=viewDoc(doc)
  const actions=[['本文と依頼文をコピーして開く',()=>handoff(b.prompt+'\n\n'+d.name+'\n'+d.text)],['ChatGPTの回答を貼り付けて保存',importText],['プロジェクトURL・依頼文を設定',configureProject]]
@@ -1273,25 +1296,6 @@ function sendDialog(){
   actions.unshift(['Driveに新規保存・上書きして感想を依頼',async()=>{
    try{toast('Driveに保存中…');const file=await drive.send(b,d)
     if(book===b)handoff('Google Driveの「'+d.name+'」 https://drive.google.com/file/d/'+file.id+'/view\n'+b.prompt)
-   }catch(e){report(e)}
-  }])
-  actions.push(['ChatGPT共有リンクを表示',async()=>{
-   try{
-    const links=await drive.syncLinks(b)
-    if(book!==b)return
-    dialog('ChatGPT共有リンク','<div class="stack"></div>')
-    const panel=content.firstChild
-    if(links.ready){
-     panel.append(el('p','他のChatGPTプロジェクトの「ソースを追加」に、作品フォルダのリンクを貼り付けてください。'))
-     const label=el('label','作品フォルダ（TXT '+links.count+' 件）')
-     const field=el('input');field.readOnly=true;field.value=links.folderURL
-     field.setAttribute('aria-label','作品フォルダの共有リンク')
-     label.append(field)
-     panel.append(label,btn('共有リンクをコピー',()=>copy(links.folderURL),'primary'))
-    }else{
-     panel.append(el('p','共有TXTが最新の保存内容と一致していません。Driveと同期してください。'),
-      btn('Driveと同期',()=>{modal.close();requestDriveCheck()},'primary'))
-    }
    }catch(e){report(e)}
   }])
   for(const kind of ['ref','memo','plot'])actions.push([kinds[kind]+'をDriveから受信',async()=>{
@@ -1304,6 +1308,7 @@ function sendDialog(){
   }])
  }
 
+ actions.unshift(['ChatGPT共有リンクを表示',()=>showShareLinks(b)])
  choices('ChatGPT 連携',actions)
 }
 const actions={
@@ -1486,7 +1491,7 @@ async function start(){
    resumeLogin().catch(()=>driveStatus('Google Driveの自動再接続ができませんでした。必要なときに再認証してください。'))
   }else{
    driveDialog()
-   resumeLogin().then(driveDialog).catch(e=>{driveState=e.message;driveDialog()})
+   resumeLogin().then(()=>{const id=sessionStorage.getItem('bunko:share-after-login');sessionStorage.removeItem('bunko:share-after-login');if(id&&book?.id===id){modal.close();showShareLinks(book)}else driveDialog()}).catch(e=>{sessionStorage.removeItem('bunko:share-after-login');driveState=e.message;driveDialog()})
   }
  }else if(drive.restoreOnOpen()){
   syncState()
@@ -1501,6 +1506,12 @@ modal.addEventListener('close',kickDriveCheck)
 $('journal').addEventListener('close',kickDriveCheck)
 document.addEventListener('visibilitychange',restoreDriveWhenSafe)
 addEventListener('online',restoreDriveWhenSafe)
+// Retry queued comparisons and expired authorization while the editor is open.
+setInterval(()=>{
+ if(!startupComplete||document.hidden||navigator.onLine===false)return
+ if(!drive.driveReady()){restoreDriveWhenSafe();return}
+ if(driveCheckRequested||books.some(b=>!driveAlignedWith(b)))requestDriveCheck()
+},30000)
 // Keep the editor toolbar inside the visible area when the mobile keyboard opens.
 if(window.visualViewport){
  const viewport=window.visualViewport
