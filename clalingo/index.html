@@ -10,16 +10,18 @@ try { preference = localStorage.getItem('clalingo-theme') } catch {}
 function applyTheme() {
   const dark = preference ? preference === 'dark' : systemTheme.matches
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#101916' : '#faf9f5'
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#181c2d' : '#faf9f5'
 }
 applyTheme()
 </script>
 <title>Clalingo｜文章練習</title>
 <link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="192.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=5">
 <main></main><nav></nav>
 <dialog></dialog><div id="notice" role="status"></div>
 <script src="lessons.js"></script>
-<script src="app.js?v=2"></script>
+<script src="history.js?v=5"></script>
+<script src="sync.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </html>

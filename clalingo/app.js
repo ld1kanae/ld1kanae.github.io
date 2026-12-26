@@ -34,10 +34,16 @@ const art=`<svg class="art" aria-hidden="true" viewBox="0 0 170 130">
 <g transform="rotate(38 85 34)"><path fill="#f8bf52" d="M79-3h12v59l-6 13-6-13Z"/><path fill="#ed8060" d="M79 6V-4q6-4 12 0V6Z"/><path fill="#fff5d4" d="M79 56l6 13 6-13Z"/><path d="M85 62v7m0-59v42"/></g></g></svg>`
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const day=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
-const key='clalingo-v1'
-let db={log:[],marks:[],draft:{},miss:[]},tab=0,run=null,filter=0
-try{db=JSON.parse(localStorage.getItem(key))||db}catch{}
-function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{$('#notice').textContent='端末に保存できません。ノートから記録を保存してください。'}}
+let key='clalingo-v1'
+function loadDB(name){
+ try{const saved=JSON.parse(localStorage.getItem(name));if(saved)return saved}catch{}
+ return {log:[],marks:[],draft:{},miss:[],removed:[]}
+}
+let db=loadDB(key),tab=0,run=null,filter=0
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(db))}catch{$('#notice').textContent='端末に保存できません。ノートから記録を保存してください。'}
+ if(typeof cloud!=='undefined')cloud.flush()
+}
 const button=(act,title,cls='',attrs='')=>`<button class="${cls}" data-act="${act}" ${attrs}>${title}</button>`
 const mark=i=>button('mark:'+i,icon('mark',db.marks.includes(i)),'square','aria-label="復習用に保存" aria-pressed="'+db.marks.includes(i)+'"')
 const pool=k=>items.map((x,i)=>i).filter(i=>items[i].k===k)
@@ -85,15 +91,15 @@ function review(){
 }
 function notes(){
  const records=db.log.filter(x=>!filter||x.i>=quiz.length)
- return '<h1>ノート</h1>'+Object.keys(db.draft).map(i=>button('one:'+i,'下書き · '+items[i].t+icon('go'),'row')).join('')+
+ return '<h1>ノート</h1>'+(typeof cloud==='undefined'?'':cloud.panel())+Object.keys(db.draft).map(i=>button('one:'+i,'下書き · '+items[i].t+icon('go'),'row')).join('')+
  (db.log.length?`<div class="flex">${button('filter:0','すべて',filter?'':'active')}${button('filter:1','記述のみ',filter?'active':'')}${button('export','全記録を保存 ↓','end')}</div>`:'')+
  (records.length?records.map(({i,date,answer,ok})=>`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${items[i].t}</p><div class="answer">${esc(answer)}</div><details><summary>問題と解説を見る</summary>${items[i].q}<p>${items[i].ex||items[i].a[0]}</p>${items[i].h}${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
 }
-function begin(queue){run={queue,total:queue.length};screen()}
+function begin(queue){run={queue,total:queue.length,results:[]};screen()}
 function exercise(){
  let {queue,total,result}=run,i=queue[0],x=items[i]
  if(!x){
- main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1>${db.log.slice(0,total).reverse().map(r=>'<p>'+kinds[items[r.i].k]+'　'+(items[r.i].a?r.ok?'正解':'復習に追加':'記述を保存')+'</p>').join('')}${button('tab:0','練習に戻る','primary')}${button('tab:2','記録を見る','link')}</section>`
+ main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1>${run.results.map(r=>'<p>'+kinds[items[r.i].k]+'　'+(items[r.i].a?r.ok?'正解':'復習に追加':'記述を保存')+'</p>').join('')}${button('tab:0','練習に戻る','primary')}${button('tab:2','記録を見る','link')}</section>`
  return
  }
  const order=[0,1,2]
@@ -129,6 +135,7 @@ document.onclick=e=>{
  const [act,arg]=btn.dataset.act.split(':'),n=Number(arg)
  let i=run?.queue[0],x=items[i]
  switch(act){
+ case 'sync':return cloud.act(arg)
  case 'theme':
  preference=document.documentElement.dataset.theme==='dark'?'light':'dark'
  try{localStorage.setItem('clalingo-theme',preference)}catch{}
@@ -136,7 +143,7 @@ document.onclick=e=>{
  $('[data-act="theme"]').focus({preventScroll:true})
  return
  case 'help':
- dlg.innerHTML='<h2>使い方</h2><p>「今日の練習」は1日3問が目安です。分野別の練習や復習も加算されます。</p><p>選択式は答えをタップすると解説が出ます。記述式は作例と比べて自分で確認します。しおりで復習に追加できます。</p><p>回答と下書きはこのブラウザに保存します。サイトデータを消すと記録も消えます。ノートで全記録をテキストに保存できます。</p><p>AndroidのChromeではメニューから「ホーム画面に追加」を選んでください。</p>'+button('close','閉じる','primary')
+ dlg.innerHTML='<h2>使い方</h2><p>「今日の練習」は1日3問が目安です。分野別の練習や復習も加算されます。</p><p>選択式は答えをタップすると解説が出ます。記述式は作例と比べて自分で確認します。しおりで復習に追加できます。</p><p>ノートからGoogleでログインすると、端末にある回答履歴も含め、起動時と回答時に自動で同期します。下書き・しおりは端末別です。ログアウト後も端末内に保存データが残ります。ノートで全記録をテキストに保存できます。</p><p>AndroidのChromeではメニューから「ホーム画面に追加」を選んでください。</p>'+button('close','閉じる','primary')
  dlg.showModal();return
  case 'close':dlg.close();return
  case 'tab':tab=n;run=null;break
@@ -162,7 +169,7 @@ document.onclick=e=>{
  if(run.result)return
  const answer=x.a?x.a[n]:$('textarea').value
  const ok=!x.a||n===0
- run.result={i,answer,ok,date:day()}
+ run.result={i,answer,ok,date:day(),id:crypto.randomUUID(),time:Date.now()}
  db.log.unshift(run.result)
  db.miss=db.miss.filter(id=>id!==i)
  if(!ok)db.miss.push(i)
@@ -170,10 +177,11 @@ document.onclick=e=>{
  save();break}
  case 'rewrite':
  db.draft[i]=run.result.answer
- db.log.shift()
+ db.log=db.log.filter(r=>r.id!==run.result.id)
+ ;(db.removed??=[]).push(run.result.id)
  run.result=null
  save();break
- case 'next':run.queue.shift();run.result=null;break
+ case 'next':run.results.push(run.result);run.queue.shift();run.result=null;break
  case 'other':{
  const opts=pool(x.k).filter(id=>id!==i)
  return begin([opts[Math.floor(Math.random()*opts.length)]])}
@@ -196,4 +204,5 @@ document.onclick=e=>{
  screen()
 }
 screen()
+if(typeof cloud!=='undefined')cloud.connect()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')
