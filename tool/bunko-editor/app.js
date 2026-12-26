@@ -686,6 +686,52 @@ function scrollToFind(start,end){
   if(near<offset||far>offset+draft.clientWidth)draft.scrollLeft=-Math.max(0,near-draft.clientWidth*.35)
  }else if(top<draft.scrollTop||bottom>draft.scrollTop+draft.clientHeight)draft.scrollTop=Math.max(0,top-draft.clientHeight*.35)
 }
+// Keep the mobile caret above the floating controls, without moving the controls.
+let caretFrame=0
+function followMobileCaret(){
+ if(caretFrame)return
+ caretFrame=requestAnimationFrame(()=>{
+  caretFrame=0
+  if(!matchMedia('(max-width:900px)').matches||doc?.kind!=='story'||document.activeElement!==draft)return
+  const box=draft.getBoundingClientRect()
+  if(!box.height||!box.width)return
+  let safeBottom=box.bottom
+  for(const el of [$('preview'),document.querySelector('#paper .writingZoom'),$('mobileBar')]){
+   if(!el||!el.getClientRects().length)continue
+   const r=el.getBoundingClientRect()
+   if(r.top<box.bottom&&r.bottom>box.top)safeBottom=Math.min(safeBottom,r.top-8)
+  }
+  if(window.visualViewport)safeBottom=Math.min(safeBottom,window.visualViewport.offsetTop+window.visualViewport.height-8)
+  const reserve=Math.max(20,Math.ceil(box.bottom-safeBottom))
+  if(draftVertical){
+   // Vertical text wraps at the bottom; horizontal scrolling alone cannot clear an overlay.
+   draft.style.setProperty('--caret-bottom',reserve+'px')
+  }
+  const style=getComputedStyle(draft),vertical=style.writingMode==='vertical-rl'
+  const mirror=document.createElement('div')
+  Object.assign(mirror.style,{position:'fixed',left:'-100000px',top:'0',visibility:'hidden',pointerEvents:'none',width:draft.clientWidth+'px',height:vertical?draft.clientHeight+'px':'auto',boxSizing:'border-box',whiteSpace:'pre-wrap',overflow:'hidden'})
+  for(const key of ['writingMode','textOrientation','direction','fontFamily','fontSize','fontWeight','fontStyle','fontStretch','lineHeight','letterSpacing','wordSpacing','tabSize','paddingTop','paddingRight','paddingBottom','paddingLeft','wordBreak','lineBreak','textIndent','textAlign','overflowWrap'])mirror.style[key]=style[key]
+  const pos=draft.selectionDirection==='backward'?draft.selectionStart:draft.selectionEnd
+  const marker=document.createElement('span');marker.textContent='\u200b'
+  mirror.append(document.createTextNode(draft.value.slice(0,pos)),marker,document.createTextNode(draft.value.slice(pos)||'\u200b'))
+  document.body.append(mirror)
+  const r=marker.getBoundingClientRect(),base=mirror.getBoundingClientRect()
+  mirror.remove()
+  if(vertical){
+   const near=base.right-r.right,far=base.right-r.left,offset=-draft.scrollLeft
+   if(near<offset+8)draft.scrollLeft=-Math.max(0,near-8)
+   else if(far>offset+draft.clientWidth-8)draft.scrollLeft=-Math.max(0,far-draft.clientWidth+8)
+  }else{
+   const top=r.top-base.top,bottom=r.bottom-base.top,visible=Math.max(1,safeBottom-box.top)
+   if(bottom>draft.scrollTop+visible)draft.scrollTop=bottom-visible+8
+   else if(top<draft.scrollTop)draft.scrollTop=Math.max(0,top-8)
+  }
+ })
+}
+for(const event of ['input','compositionupdate','compositionend','keyup','select','focus','pointerup'])draft.addEventListener(event,followMobileCaret)
+document.addEventListener('selectionchange',followMobileCaret)
+window.addEventListener('resize',followMobileCaret)
+window.visualViewport?.addEventListener('resize',followMobileCaret)
 function showFind(index,focus=false){
  if(!findHits.length)return
  findIndex=(index+findHits.length)%findHits.length
