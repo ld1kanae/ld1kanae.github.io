@@ -24,8 +24,9 @@ function legacyRows(text){
  return parsed.map((block,index)=>{
   const date=block.slice(0,10)
   for(const [i,x] of items.entries()){
-   const start=[date,kinds[x.k],x.q,x.t,'回答　'].join('\n')
-   const end='\n'+[x.ex||x.a[0],x.h].join('\n')
+   const start=[date,kinds[x.k],x.q||block.split('\n')[2],x.t,'回答　'].join('\n')
+   const lines=[1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1,3,3,4,2][i-24]
+   const end=x.a?'\n'+[x.a[0],x.h].join('\n'):'\n'+block.split('\n').slice(block.endsWith('\n\n記録')?-2:-1-lines).join('\n')
    if(!block.startsWith(start)||!block.endsWith(end))continue
    const answer=block.slice(start.length,-end.length)
    const time=Date.parse(date+'T12:00:00Z')-index

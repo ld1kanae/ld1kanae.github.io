@@ -46,10 +46,10 @@ function save(){
 }
 const button=(act,title,cls='',attrs='')=>`<button class="${cls}" data-act="${act}" ${attrs}>${title}</button>`
 const mark=i=>button('mark:'+i,icon('mark',db.marks.includes(i)),'square','aria-label="復習用に保存" aria-pressed="'+db.marks.includes(i)+'"')
-const pool=k=>items.map((x,i)=>i).filter(i=>items[i].k===k)
+const pool=k=>quiz.map((x,i)=>i).filter(i=>items[i].k===k)
 const last=i=>{const ix=db.log.findIndex(x=>x.i===i);return ix<0?Infinity:ix}
-function choose(k){
- return pool(k).sort((a,b)=>Number(b in db.draft)-Number(a in db.draft)||last(b)-last(a))[0]
+function choose(k,skip=[]){
+ return pool(k).filter(i=>!skip.includes(i)).sort((a,b)=>last(b)-last(a))[0]
 }
 const source=x=>x.s==null?'':`<a href="https://www.aozora.gr.jp/cards/${sources[x.s][1]}.html" target="_blank" rel="noopener">青空文庫　${sources[x.s][0]} ↗</a>`
 function themeButton(){
@@ -83,23 +83,23 @@ function home(){
  <div class="track"><div style="width:${n/3*100}%"></div></div>
  ${button('start', (today>=3?'もう3問解く':today?'続きから解く':'3問スタート')+icon('go'),'primary')}</section>
  <h2>分野を選ぶ<small>1問ずつ練習</small></h2>
- <div class="grid">${kinds.map((name,k)=>button('kind:'+k,`<span class="tile t${k}">${icon(k)}</span><span>${name}<small>${pool(k).some(i=>i in db.draft)?'下書きあり':k<2?'選択式 · 30秒':'記述式 · 2分'}</small></span>`,'card')).join('')}</div>`
+ <div class="grid">${kinds.slice(0,2).map((name,k)=>button('kind:'+k,`<span class="tile t${k}">${icon(k)}</span><span>${name}<small>${pool(k).length}問 · 選択式</small></span>`,'card')).join('')}</div>`
 }
 function review(){
- let ids=[...new Set([...db.miss,...db.marks])]
+ let ids=[...new Set([...db.miss,...db.marks])].filter(i=>quiz[i])
  return '<h1>復習</h1>'+(ids.length?button('review',ids.length+'問を復習する '+icon('go'),'primary')+ids.map(i=>`<section><header><b>${kinds[items[i].k]}　${db.miss.includes(i)?'前回不正解':''}</b>${mark(i)}</header>${button('one:'+i,items[i].t+icon('go'),'row')}</section>`).join(''):'<section>復習する問題はありません。<p>間違えた問題と、右上のしおりを押した問題がここに入ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
 }
 function notes(){
- const records=db.log.filter(x=>!filter||x.i>=quiz.length)
- return '<h1>ノート</h1>'+(typeof cloud==='undefined'?'':cloud.panel())+Object.keys(db.draft).map(i=>button('one:'+i,'下書き · '+items[i].t+icon('go'),'row')).join('')+
- (db.log.length?`<div class="flex">${button('filter:0','すべて',filter?'':'active')}${button('filter:1','記述のみ',filter?'active':'')}${button('export','全記録を保存 ↓','end')}</div>`:'')+
- (records.length?records.map(({i,date,answer,ok})=>`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${items[i].t}</p><div class="answer">${esc(answer)}</div><details><summary>問題と解説を見る</summary>${items[i].q}<p>${items[i].ex||items[i].a[0]}</p>${items[i].h}${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
+ const records=db.log
+ return '<h1>ノート</h1>'+(typeof cloud==='undefined'?'':cloud.panel())+Object.entries(db.draft).map(([i,v])=>`<section><small>以前の下書き</small><div class="answer">${esc(v)}</div></section>`).join('')+
+ (db.log.length?button('export','全記録を保存 ↓','link'):'')+
+ (records.length?records.map(({i,date,answer,ok})=>!quiz[i]?`<section><small>${date}　以前の回答</small><div class="answer">${esc(answer)}</div></section>`:`<section><small>${date}　${kinds[items[i].k]}　${items[i].a?(ok?'正解':'不正解'):''}</small><p>${items[i].t}</p><div class="answer">${esc(answer)}</div><details><summary>問題と解説を見る</summary>${items[i].q}<p>${items[i].a?.[0]||''}</p>${items[i].h}${source(items[i])}</details>${button('one:'+i,'もう一度解く '+icon('go'),'link')}</section>`).join(''):'<section>まだ記録がありません。<p>回答すると、問題と自分の答えがここに残ります。</p>'+button('tab:0','練習を選ぶ','primary')+'</section>')
 }
-function begin(queue){run={queue,total:queue.length,results:[]};screen()}
+function begin(queue){queue=queue.filter(i=>quiz[i]);if(!queue.length)return;run={queue,total:queue.length,results:[]};screen()}
 function exercise(){
  let {queue,total,result}=run,i=queue[0],x=items[i]
  if(!x){
- main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1>${run.results.map(r=>'<p>'+kinds[items[r.i].k]+'　'+(items[r.i].a?r.ok?'正解':'復習に追加':'記述を保存')+'</p>').join('')}${button('tab:0','練習に戻る','primary')}${button('tab:2','記録を見る','link')}</section>`
+ main.innerHTML=header('練習結果')+`<section class="center">${art}<h1>${total}問完了</h1>${run.results.map(r=>'<p>'+kinds[items[r.i].k]+'　'+(r.ok?'正解':'復習に追加')+'</p>').join('')}${button('tab:0','練習に戻る','primary')}${button('tab:2','記録を見る','link')}</section>`
  return
  }
  const order=[0,1,2]
@@ -107,27 +107,11 @@ function exercise(){
  main.innerHTML=header(kinds[x.k]+'　'+(total-queue.length+1)+' / '+total)+
  `<h1 class="q">${x.q}</h1><section class="quote">${x.t}${source(x)}</section>`+
  (result?`<small>あなたの回答</small><div class="answer">${esc(result.answer)}</div>
- <section class="feedback"><b>${x.a?(result.ok?'正解':'正解は「'+x.a[0]+'」'):'作例'}</b>${x.ex?'<p class="answer">'+x.ex+'</p>':''}<p>${x.h}</p>
- ${x.ex?button('rewrite','書き直す','link'):result.ok?'':'<small>復習に追加しました</small>'}</section>
+ <section class="feedback"><b>${result.ok?'正解':'正解は「'+x.a[0]+'」'}</b><p>${x.h}</p>
+ ${result.ok?'':'<small>復習に追加しました</small>'}</section>
  ${button('next',(queue.length===1?'結果を見る':'次の問題')+icon('go'),'primary')}`:
- x.a?order.map(n=>button('pick:'+n,x.a[n],'option')).join(''):`
- <textarea aria-label="回答" placeholder="ここに書く" rows="5"></textarea>
- <div class="flex">${button('speak',icon('voice')+'読み上げ','link')}<small id="count" class="end"></small></div>
- ${button('submit','保存して作例を見る','primary')}
- <small class="hint">入力中の文章は自動で下書きに保存されます</small>`)+
+ order.map(n=>button('pick:'+n,x.a[n],'option')).join(''))+
  (!result&&total===1&&tab===0?button('other','別の問題に替える','link'):'')
- if($('textarea')){
- const field=$('textarea')
- field.value=db.draft[i]||''
- field.oninput=()=>{
- let v=field.value,len=Array.from(v.replace(/\s/g,'')).length
- if(v)db.draft[i]=v;else delete db.draft[i]
- save()
- $('#count').textContent=len+(x.max?' / '+x.max+'字以内':'字')+'（空白除く）'
- $('button[data-act=submit]').disabled=!len||len>x.max
- }
- field.oninput()
- }
 }
 document.onclick=e=>{
  const btn=e.target.closest('button')
@@ -143,21 +127,19 @@ document.onclick=e=>{
  $('[data-act="theme"]').focus({preventScroll:true})
  return
  case 'help':
- dlg.innerHTML='<h2>使い方</h2><p>「今日の練習」は1日3問が目安です。分野別の練習や復習も加算されます。</p><p>選択式は答えをタップすると解説が出ます。記述式は作例と比べて自分で確認します。しおりで復習に追加できます。</p><p>ノートからGoogleでログインすると、端末にある回答履歴も含め、起動時と回答時に自動で同期します。下書き・しおりは端末別です。ログアウト後も端末内に保存データが残ります。ノートで全記録をテキストに保存できます。</p><p>AndroidのChromeではメニューから「ホーム画面に追加」を選んでください。</p>'+button('close','閉じる','primary')
+ dlg.innerHTML='<h2>使い方</h2><p>「今日の練習」は1日3問が目安です。分野別の練習や復習も加算されます。</p><p>答えをタップすると解説が出ます。しおりで復習に追加できます。</p><p>ノートからGoogleでログインすると、端末にある回答履歴も含め、起動時と回答時に自動で同期します。下書き・しおりは端末別です。ログアウト後も端末内に保存データが残ります。ノートで全記録をテキストに保存できます。</p><p>AndroidのChromeではメニューから「ホーム画面に追加」を選んでください。</p>'+button('close','閉じる','primary')
  dlg.showModal();return
  case 'close':dlg.close();return
  case 'tab':tab=n;run=null;break
  case 'home':run=null;break
- case 'review':return begin([...new Set([...db.miss,...db.marks])])
+ case 'review':return begin([...new Set([...db.miss,...db.marks])].filter(i=>quiz[i]))
  case 'one':return begin([n])
  case 'kind':return begin([choose(n)])
  case 'start':{
  let today=db.log.filter(r=>r.date===day()).length
  const count=today>=3?3:3-today
- const offset=db.log.filter(r=>items[r.i].ex).length
- let queue=[choose(0),choose(1),choose(2+offset%6)].slice(-count)
- const draft=Object.keys(db.draft)[0]
- if(draft)queue=[Number(draft),...queue.slice(0,-1)]
+ const queue=[]
+ for(const k of [0,1,0].slice(-count))queue.push(choose(k,queue))
  return begin(queue)}
  case 'mark':
  if(db.marks.includes(n))db.marks=db.marks.filter(id=>id!==n)
@@ -165,40 +147,22 @@ document.onclick=e=>{
  save()
  if(run){btn.outerHTML=mark(n);return}
  break
- case 'pick':case 'submit':{
- if(run.result)return
- const answer=x.a?x.a[n]:$('textarea').value
- const ok=!x.a||n===0
+ case 'pick':{
+ if(!x?.a||run.result)return
+ const answer=x.a[n],ok=n===0
  run.result={i,answer,ok,date:day(),id:crypto.randomUUID(),time:Date.now()}
  db.log.unshift(run.result)
  db.miss=db.miss.filter(id=>id!==i)
  if(!ok)db.miss.push(i)
  delete db.draft[i]
  save();break}
- case 'rewrite':
- db.draft[i]=run.result.answer
- db.log=db.log.filter(r=>r.id!==run.result.id)
- ;(db.removed??=[]).push(run.result.id)
- run.result=null
- save();break
  case 'next':run.results.push(run.result);run.queue.shift();run.result=null;break
  case 'other':{
  const opts=pool(x.k).filter(id=>id!==i)
  return begin([opts[Math.floor(Math.random()*opts.length)]])}
- case 'speak':{
- const msg=()=>btn.textContent='読み上げを利用できません'
- if(!window.speechSynthesis)return msg()
- if(speechSynthesis.speaking){speechSynthesis.cancel();return}
- const u=new SpeechSynthesisUtterance($('textarea').value||x.t)
- u.lang='ja-JP'
- u.onend=()=>btn.innerHTML=icon('voice')+'読み上げ'
- u.onerror=e=>['interrupted','canceled'].includes(e.error)?u.onend():msg()
- btn.textContent='停止'
- speechSynthesis.speak(u);return}
- case 'filter':filter=n;break
  case 'export':{
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob(['\ufeff',db.log.map(({i,date,answer})=>[date,kinds[items[i].k],items[i].q,items[i].t,'回答　'+answer,items[i].ex||items[i].a[0],items[i].h].join('\n')).join('\n\n')],{type:'text/plain;charset=utf-8'}))
+ a.href=URL.createObjectURL(new Blob(['\ufeff',db.log.map(({i,date,answer})=>[date,kinds[items[i].k],items[i].q||'以前の回答',items[i].t,'回答　'+answer,items[i].a?.[0]||'',items[i].h||'記録'].join('\n')).join('\n\n')],{type:'text/plain;charset=utf-8'}))
  a.download='Clalingo-'+day()+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return}
  }
  screen()
