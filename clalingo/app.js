@@ -127,7 +127,7 @@ function home(){
  <div class="counts">${[10,20,50,400].map(n=>button('count:'+n,n===400?'全問':n+'問',batch===n?'selected':'','aria-pressed="'+(batch===n)+'"')).join('')}</div>
  <h2>分野を選ぶ<small>全${vocab.length}問</small></h2>
  <div class="grid">${kinds.map((name,k)=>button('kind:'+k,`<span class="tile t${k}">${icon(k)}</span><span>${name}<small>${pool(k).filter(i=>done.has(i)).length} / ${pool(k).length}問</small></span><span class="end">${Math.min(batch,pool(k).length)}問 ${icon('go')}</span>`,'card')).join('')}</div>
- <a class="license" href="wordnet-license.txt" target="_blank" rel="noopener">日本語WordNet · ライセンス</a><small class="release">Clalingo v12</small>`
+ <a class="license" href="wordnet-license.txt" target="_blank" rel="noopener">日本語WordNet · ライセンス</a><small class="release">Clalingo v13</small>`
 }
 function review(){
  let ids=[...new Set([...db.miss,...db.marks])].filter(i=>quiz[i])
@@ -230,4 +230,4 @@ document.onclick=e=>{
 }
 screen()
 if(typeof cloud!=='undefined')cloud.connect()
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=12',{updateViaCache:'none'})
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=13',{updateViaCache:'none'})
