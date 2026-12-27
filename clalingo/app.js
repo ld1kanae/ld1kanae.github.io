@@ -127,7 +127,7 @@ function home(){
  <div class="counts">${[10,20,50,400].map(n=>button('count:'+n,n===400?'全問':n+'問',batch===n?'selected':'','aria-pressed="'+(batch===n)+'"')).join('')}</div>
  <h2>分野を選ぶ<small>全${vocab.length}問</small></h2>
  <div class="grid">${kinds.map((name,k)=>button('kind:'+k,`<span class="tile t${k}">${icon(k)}</span><span>${name}<small>${pool(k).filter(i=>done.has(i)).length} / ${pool(k).length}問</small></span><span class="end">${Math.min(batch,pool(k).length)}問 ${icon('go')}</span>`,'card')).join('')}</div>
- <a class="license" href="wordnet-license.txt" target="_blank" rel="noopener">日本語WordNet · ライセンス</a>`
+ <a class="license" href="wordnet-license.txt" target="_blank" rel="noopener">日本語WordNet · ライセンス</a><small class="release">Clalingo v11</small>`
 }
 function review(){
  let ids=[...new Set([...db.miss,...db.marks])].filter(i=>quiz[i])
@@ -148,11 +148,11 @@ function feedback(x,result,last){
  return `<h1 class="judgment" tabindex="-1">${verdict(ok)}</h1>
  <section class="comparison">
   <div class="prompt"><small>${x.q}</small>${annotated(x.t)}</div>
-  ${ok?'':`<div class="choice-line wrong"><b>あなたの回答</b><span>${annotated(answer)}</span></div>`}
-  <div class="choice-line right"><b>${ok?'あなたの回答':'正解'}</b><span>${annotated(x.a[0])}</span></div>
+  ${ok?'':`<div class="choice-line wrong"><b><span aria-hidden="true">×</span> あなたの回答</b><span>${annotated(answer)}</span></div>`}
+  <div class="choice-line right"><b><span aria-hidden="true">○</span> ${ok?'あなたの回答':'正解'}</b><span>${annotated(x.a[0])}</span></div>
  </section>
  ${ok?'':'<small class="hint">復習に追加しました</small>'}
- ${button('next',(last?'結果を見る':'次の問題')+icon('go'),'primary')}
+ ${button('next',(last?'結果を見る':'次の問題')+icon('go'),'primary advance')}
  ${source(x)}`
 }
 function exercise(){
@@ -230,4 +230,4 @@ document.onclick=e=>{
 }
 screen()
 if(typeof cloud!=='undefined')cloud.connect()
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=11',{updateViaCache:'none'})
