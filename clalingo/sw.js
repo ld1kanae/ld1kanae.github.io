@@ -1,4 +1,4 @@
-const release='11'
+const release='12'
 const version='clalingo-'+release
 const root=new URL(self.registration.scope)
 const shell='index.html?v='+release

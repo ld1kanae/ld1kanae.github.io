@@ -10,11 +10,11 @@ a{color:inherit}
 </style>
 <h1>Clalingo</h1>
 <p role="status">最新版を読み込んでいます…</p>
-<a href="./index.html?v=11">練習を開く</a>
+<a href="./index.html?v=12">練習を開く</a>
 <script>
 async function update(){
  if('serviceWorker' in navigator){
-  const reg=await navigator.serviceWorker.register('./sw.js?v=11',{updateViaCache:'none'})
+  const reg=await navigator.serviceWorker.register('./sw.js?v=12',{updateViaCache:'none'})
   const worker=reg.installing||reg.waiting||reg.active
   if(worker)await new Promise((resolve,reject)=>{
    function check(){
@@ -25,7 +25,7 @@ async function update(){
    check()
   })
  }
- location.replace('./index.html?v=11')
+ location.replace('./index.html?v=12')
 }
 update().catch(()=>document.querySelector('p').textContent='更新できませんでした。通信を確認して再読み込みしてください。')
 </script>
