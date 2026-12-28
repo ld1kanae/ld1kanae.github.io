@@ -710,20 +710,28 @@ function setupTypingSound(){
  render()
  return {
   add(){
-   const row=el('div','','row'),select=el('select')
-   select.id='typingTone'
-   const label=el('label','タイピング音')
-   label.htmlFor=select.id
-   names.forEach(name=>select.append(el('option',name)))
-   select.selectedIndex=tone
-   select.onchange=()=>{tone=select.selectedIndex;render()}
-   row.append(label,select,btn('試聴',()=>play(select.selectedIndex)))
-   content.firstChild.prepend(row)
+   const group=el('div','','stack')
+   group.append(el('strong','タイピング音'))
+   const buttons=[]
+   function refresh(){
+    buttons.forEach((button,index)=>{
+     button.setAttribute('aria-pressed',String(index===tone))
+     button.textContent=(index===tone?'● ':'○ ')+names[index]
+    })
+   }
+   names.forEach((name,index)=>{
+    const row=el('div','','row')
+    const choose=btn(name,()=>{tone=index;render();refresh()})
+    choose.type='button'
+    const preview=btn('試聴',()=>play(index))
+    preview.type='button'
+    buttons.push(choose)
+    row.append(choose,preview);group.append(row)
+   })
+   refresh()
+   content.firstChild.prepend(group)
   },
-  save(){
-   const select=$('typingTone')
-   if(select){tone=select.selectedIndex;render()}
-  }
+  save(){render()}
  }
 }
 const typingSound=setupTypingSound()
