@@ -1,3 +1,4 @@
+import {keySample} from './key-samples.js?v=1'
 import {journal,record as recordWriting} from './journal.js'
 import * as fb from './firebase.js?v=2'
 import * as drive from './drive.js?v=19'
@@ -660,7 +661,7 @@ function travel(key){
  draft.value=text;draft.setSelectionRange(a,b);restoreDraftScroll(y,x);changed()
 }
 function setupTypingSound(){
- const names=['タイプライター','木のキー','ソフトスイッチ','水滴']
+ const names=['タイプライター A','キーボード','タイプライター B','タイプライター C']
  const key='bunko:typing-sound'
  let enabled=false,tone=0,ctx,last=-Infinity
  try{
@@ -681,33 +682,6 @@ function setupTypingSound(){
   try{localStorage.setItem(key,JSON.stringify({enabled,tone}))}catch{}
  }
  const sounds=[]
- function sample(index){
-  const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.ceil(rate*.145),rate),out=b.getChannelData(0)
-  // Each impact combines a short noise burst with damped resonances.
-  function hit(delay,hz,decay,level,noise,sweep=0){
-   let phase=0,low=0
-   for(let i=Math.floor(delay*rate),j=0;i<out.length;i++,j++){
-    const t=j/rate
-    phase+=2*Math.PI*(hz+sweep*Math.exp(-90*t))/rate
-    low+=.55*(Math.random()*2-1-low)
-    out[i]+=level*Math.min(1,t*2500)*Math.exp(-t/decay)*
-      ((Math.sin(phase)+.29*Math.sin(phase*2.37))*(1-noise)+noise*low*2)
-   }
-  }
-  if(index===0){
-   hit(0,930,.005,.22,.78)
-   hit(.011,415,.014,.17,.56)
-   hit(.011,2470,.019,.032,.12)
-   hit(.043,720,.007,.07,.72)
-  }else if(index===1){
-   hit(0,520,.014,.15,.12,130)
-   hit(0,1330,.006,.07,.3)
-  }else if(index===2){
-   hit(0,255,.012,.14,.26,210)
-   hit(.023,420,.008,.055,.45)
-  }else hit(0,1050,.024,.088,.008,-650)
-  return b
- }
  function unlock(){
   ctx??=new (window.AudioContext||window.webkitAudioContext)()
   if(ctx.state!=='running')ctx.resume().catch(()=>{})
@@ -716,8 +690,8 @@ function setupTypingSound(){
   try{
    unlock()
    const source=ctx.createBufferSource()
-   source.buffer=sounds[index]??=sample(index)
-   source.playbackRate.value=.96+Math.random()*.08
+   source.buffer=sounds[index]??=keySample(ctx,index)
+   source.playbackRate.value=.985+Math.random()*.03
    source.connect(ctx.destination)
    source.start()
   }catch{enabled=false;render();toast('タイピング音を再生できませんでした')}
