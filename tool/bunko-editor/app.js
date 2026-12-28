@@ -712,11 +712,11 @@ function setupTypingSound(){
   ctx??=new (window.AudioContext||window.webkitAudioContext)()
   if(ctx.state!=='running')ctx.resume().catch(()=>{})
  }
- function play(){
+ function play(index=tone){
   try{
    unlock()
    const source=ctx.createBufferSource()
-   source.buffer=sounds[tone]??=sample(tone)
+   source.buffer=sounds[index]??=sample(index)
    source.playbackRate.value=.96+Math.random()*.08
    source.connect(ctx.destination)
    source.start()
@@ -734,21 +734,25 @@ function setupTypingSound(){
   play()
  })
  render()
- return ()=>{
-  dialog('タイピング音')
-  const stack=el('div','','stack')
-  function update(){
-   stack.replaceChildren(...names.map((name,i)=>{
-    const button=btn(name,()=>{tone=i;enabled=true;render();play();update()},i===tone?'primary':'')
-    button.setAttribute('aria-pressed',String(i===tone))
-    return button
-   }))
+ return {
+  add(){
+   if(!mobile())return
+   const row=el('div','','row'),select=el('select')
+   select.id='typingTone'
+   const label=el('label','タイピング音')
+   label.htmlFor=select.id
+   names.forEach(name=>select.append(el('option',name)))
+   select.selectedIndex=tone
+   row.append(label,select,btn('試聴',()=>play(select.selectedIndex)))
+   content.firstChild.prepend(row)
+  },
+  save(){
+   const select=$('typingTone')
+   if(select){tone=select.selectedIndex;render()}
   }
-  update()
-  content.append(el('p','音を選ぶと試聴でき、タイピング音がONになります。'),stack,btn('閉じる',()=>modal.close()))
  }
 }
-const typingSoundMenu=setupTypingSound()
+const typingSound=setupTypingSound()
 draft.oncompositionstart=()=>{before=snap();composing=true}
 draft.oncompositionend=()=>{composing=false;record(before);before=null;queueMicrotask(drain)}
 draft.onbeforeinput=e=>{
@@ -934,6 +938,7 @@ function options(){
   const key=cb.dataset.opt;cb.checked=book.opts[key]
   cb.onchange=()=>{if(cb.checked&&['dropPeriod','addPeriod'].includes(key))content.querySelector('[data-opt='+(key==='dropPeriod'?'addPeriod':'dropPeriod')+']').checked=false}
  }
+ typingSound.add()
  $('dict').value=Object.entries(book.dict).map(a=>a.join(' ')).join('\n')
 }
 function readerOptions(){
@@ -958,6 +963,7 @@ function readerOptions(){
  content.append(btn('閉じる',()=>modal.close(),'primary reader-options-close'))
 }
 function saveSettings(){
+ typingSound.save()
  for(const cb of content.querySelectorAll('input'))book.opts[cb.dataset.opt]=cb.checked
  book.dict=Object.fromEntries($('dict').value.trim().split('\n').map(x=>x.trim().split(/\s+/)).filter(a=>a.length===2))
  save();updateBar();modal.close()
@@ -1463,7 +1469,7 @@ const actions={
   try{projectURL()}catch{book.project=old;return alert('https://chatgpt.com/ で始まるURLを指定してください')}
   book.prompt=$('request').value;save();modal.close()
  },
- more:()=>choices('メニュー',[...(doc.kind==='story'?[['検索・置換',openFind]]:[]),['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],...( $('mobileBar').getClientRects().length?[['タイピング音',typingSoundMenu]]:[]),['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
+ more:()=>choices('メニュー',[...(doc.kind==='story'?[['検索・置換',openFind]]:[]),['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
  whole:()=>{setMenu(false);read(viewBook(),null,(_,point)=>mark(book,dirty()&&point?.id===doc.id?{...point,context:''}:point))},preview:()=>{if(doc.kind==='story')read(book,{...doc,text:convert(working,book.opts)},mark);else setCode(false)},closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(viewBook()))
