@@ -601,6 +601,7 @@ function lists(){
  const material=doc.kind!=='story'
  $('workspace').classList.toggle('material',material)
  applyDraftMode()
+ for(const button of document.querySelectorAll('[data-act="find"]'))button.hidden=material
  $('codeToggle').hidden=!material
  $('sourceLabel').textContent=material?'コード':'原文'
  for(const button of document.querySelectorAll('#workspace [data-act="preview"]')){
@@ -879,12 +880,14 @@ function openFind(){
  const selected=draft.value.slice(draft.selectionStart,draft.selectionEnd)
  if(findPanel.hidden&&selected&&!selected.includes('\n'))findQuery.value=selected
  findPanel.hidden=false
+ for(const button of document.querySelectorAll('[data-act="find"]'))button.setAttribute('aria-expanded','true')
  updateFind()
  if(findHits.length)showFind(findIndex)
  findQuery.focus();findQuery.select()
 }
 function closeFind(focus=false){
  if(findPanel.hidden)return
+ for(const button of document.querySelectorAll('[data-act="find"]'))button.setAttribute('aria-expanded','false')
  findPanel.hidden=true;findHits=[];findIndex=-1
  if(focus&&doc?.kind==='story')draft.focus({preventScroll:true})
 }
