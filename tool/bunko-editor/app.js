@@ -659,6 +659,96 @@ function travel(key){
  history[key==='undo'?'redo':'undo'].push(delta([text],state))
  draft.value=text;draft.setSelectionRange(a,b);restoreDraftScroll(y,x);changed()
 }
+function setupTypingSound(){
+ const names=['タイプライター','木のキー','ソフトスイッチ','水滴']
+ const key='bunko:typing-sound'
+ let enabled=false,tone=0,ctx,last=-Infinity
+ try{
+  const saved=JSON.parse(localStorage.getItem(key))
+  enabled=saved?.enabled===true
+  if(Number.isInteger(saved?.tone)&&names[saved.tone])tone=saved.tone
+ }catch{}
+ const speaker=document.createElement('button')
+ speaker.type='button'
+ speaker.style.cssText='padding:6px;min-width:36px;min-height:36px;justify-content:center'
+ $('mobileBar').querySelector('.copy-icon').before(speaker)
+ function render(){
+  speaker.setAttribute('aria-pressed',String(enabled))
+  speaker.title='タイピング音（'+names[tone]+'）'
+  speaker.setAttribute('aria-label',speaker.title)
+  speaker.style.color=enabled?'var(--accent)':'var(--dim)'
+  speaker.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="'+(enabled?'M16 9q3 3 0 6M19 5q6 7 0 14':'M16 10l5 5m0-5-5 5')+'"/></svg>'
+  try{localStorage.setItem(key,JSON.stringify({enabled,tone}))}catch{}
+ }
+ const sounds=[]
+ function sample(index){
+  const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.ceil(rate*.145),rate),out=b.getChannelData(0)
+  // Each impact combines a short noise burst with damped resonances.
+  function hit(delay,hz,decay,level,noise,sweep=0){
+   let phase=0,low=0
+   for(let i=Math.floor(delay*rate),j=0;i<out.length;i++,j++){
+    const t=j/rate
+    phase+=2*Math.PI*(hz+sweep*Math.exp(-90*t))/rate
+    low+=.55*(Math.random()*2-1-low)
+    out[i]+=level*Math.min(1,t*2500)*Math.exp(-t/decay)*
+      ((Math.sin(phase)+.29*Math.sin(phase*2.37))*(1-noise)+noise*low*2)
+   }
+  }
+  if(index===0){
+   hit(0,930,.005,.22,.78)
+   hit(.011,415,.014,.17,.56)
+   hit(.011,2470,.019,.032,.12)
+   hit(.043,720,.007,.07,.72)
+  }else if(index===1){
+   hit(0,520,.014,.15,.12,130)
+   hit(0,1330,.006,.07,.3)
+  }else if(index===2){
+   hit(0,255,.012,.14,.26,210)
+   hit(.023,420,.008,.055,.45)
+  }else hit(0,1050,.024,.088,.008,-650)
+  return b
+ }
+ function unlock(){
+  ctx??=new (window.AudioContext||window.webkitAudioContext)()
+  if(ctx.state!=='running')ctx.resume().catch(()=>{})
+ }
+ function play(){
+  try{
+   unlock()
+   const source=ctx.createBufferSource()
+   source.buffer=sounds[tone]??=sample(tone)
+   source.playbackRate.value=.96+Math.random()*.08
+   source.connect(ctx.destination)
+   source.start()
+  }catch{enabled=false;render();toast('タイピング音を再生できませんでした')}
+ }
+ const mobile=()=>speaker.getClientRects().length>0
+ speaker.onmousedown=e=>e.preventDefault()
+ speaker.onclick=()=>{enabled=!enabled;render();if(enabled)play()}
+ draft.addEventListener('pointerup',()=>{if(enabled&&mobile())try{unlock()}catch{}})
+ draft.addEventListener('input',e=>{
+  if(!enabled||!mobile()||!/^((insert(Text|CompositionText|LineBreak|Paragraph|FromComposition))|deleteContent(Backward|Forward))$/.test(e.inputType))return
+  const now=performance.now()
+  if(now-last<32)return
+  last=now
+  play()
+ })
+ render()
+ return ()=>{
+  dialog('タイピング音')
+  const stack=el('div','','stack')
+  function update(){
+   stack.replaceChildren(...names.map((name,i)=>{
+    const button=btn(name,()=>{tone=i;enabled=true;render();play();update()},i===tone?'primary':'')
+    button.setAttribute('aria-pressed',String(i===tone))
+    return button
+   }))
+  }
+  update()
+  content.append(el('p','音を選ぶと試聴でき、タイピング音がONになります。'),stack,btn('閉じる',()=>modal.close()))
+ }
+}
+const typingSoundMenu=setupTypingSound()
 draft.oncompositionstart=()=>{before=snap();composing=true}
 draft.oncompositionend=()=>{composing=false;record(before);before=null;queueMicrotask(drain)}
 draft.onbeforeinput=e=>{
@@ -1373,7 +1463,7 @@ const actions={
   try{projectURL()}catch{book.project=old;return alert('https://chatgpt.com/ で始まるURLを指定してください')}
   book.prompt=$('request').value;save();modal.close()
  },
- more:()=>choices('メニュー',[...(doc.kind==='story'?[['検索・置換',openFind]]:[]),['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
+ more:()=>choices('メニュー',[...(doc.kind==='story'?[['検索・置換',openFind]]:[]),['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],...( $('mobileBar').getClientRects().length?[['タイピング音',typingSoundMenu]]:[]),['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
  whole:()=>{setMenu(false);read(viewBook(),null,(_,point)=>mark(book,dirty()&&point?.id===doc.id?{...point,context:''}:point))},preview:()=>{if(doc.kind==='story')read(book,{...doc,text:convert(working,book.opts)},mark);else setCode(false)},closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(viewBook()))
