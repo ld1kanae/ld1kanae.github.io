@@ -710,13 +710,13 @@ function setupTypingSound(){
  render()
  return {
   add(){
-   if(!mobile())return
    const row=el('div','','row'),select=el('select')
    select.id='typingTone'
    const label=el('label','タイピング音')
    label.htmlFor=select.id
    names.forEach(name=>select.append(el('option',name)))
    select.selectedIndex=tone
+   select.onchange=()=>{tone=select.selectedIndex;render()}
    row.append(label,select,btn('試聴',()=>play(select.selectedIndex)))
    content.firstChild.prepend(row)
   },
