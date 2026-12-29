@@ -1,6 +1,8 @@
 'use strict'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog'), section=$('section')
 const paths={
+moon:'M21 14A9 9 0 0 1 10 3A9.4 9.4 0 1 0 21 14ZM17 3V9M14 6H20',
+sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 1V3M12 21V23M1 12H3M21 12H23M4 4L5.5 5.5M18.5 18.5L20 20M4 20L5.5 18.5M18.5 5.5L20 4',
 read:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',
 saved:'M5 4Q5 2 7 2H17Q19 2 19 4V22L12 17L5 22Z',
 review:'M3 10A9 9 0 1 1 5 18M3 4V10H9M12 7V12L15 14',
@@ -27,10 +29,36 @@ function filtered(){return cards.filter(c=>data.filter==='すべて'||c.tag===da
 if(!data.order.every(find)||filtered().length!==data.order.length){data.order=filtered();data.pos=0}
 let tab='read',kind='一節',query='',answer=false,quiz=[],qi=0,focusCard=null,focusWord=''
 function current(){return focusCard||find(data.order[data.pos])}
+const systemNight=matchMedia('(prefers-color-scheme: dark)')
+let choice='auto'
+try{choice=localStorage.getItem('shiori.theme')||'auto'}catch{}
+function night(){return choice==='night'||(choice==='auto'&&systemNight.matches)}
+function theme(){
+ const dark=night()
+ document.documentElement.dataset.theme=dark?'night':'day'
+ $('meta[name=theme-color]').setAttribute('content',dark?'#0c172c':'#f7f5ef')
+ $('#theme').innerHTML=icon(dark?'sun':'moon')
+ $('#theme').setAttribute('aria-label',dark?'ライトモードに変更':'ダークモードに変更')
+ const land=$('.land')
+ if(land)land.outerHTML=scene(tab==='review'?find(quiz[qi].k).id:current().id)
+}
+function setTheme(mode){
+ choice=mode
+ try{if(mode==='auto')localStorage.removeItem('shiori.theme');else localStorage.setItem('shiori.theme',mode)}catch{warn()}
+ theme()
+}
+$('#theme').onclick=()=>setTheme(night()?'day':'night')
+systemNight.addEventListener('change',theme)
 function scene(seed){
  let z=seed+101,rand=()=>((z=z*16807%2147483647)/2147483647)
  let s='<svg class="land" aria-hidden="true" viewBox="0 0 480 110" preserveAspectRatio="none"><defs><linearGradient id="lake" x2="0" y2="1"><stop stop-color="#f6f5ed"/><stop offset="1" stop-color="#bfd4cc"/></linearGradient></defs>'
  const sun=95+rand()*205
+ if(night()){
+ s=s.replace('#f6f5ed','#597da0').replace('#bfd4cc','#233f63')
+ s+='<defs><radialGradient id="glow"><stop stop-color="#ffe7b6" stop-opacity=".38"/><stop offset="1" stop-color="#ffe7b6" stop-opacity="0"/></radialGradient></defs>'
+ for(let j=0;j<55;j++)s+='<circle fill="#cedfff" cx="'+((j*177+seed)%474)+'" cy="'+(3+(j*j*29+seed)%52)+'" opacity="'+(.35+j%6/10)+'" r="'+(.5+(j%4)/4)+'"/>'
+ s+='<circle cx="'+sun+'" cy="35" r="35" fill="url(#glow)"/><circle cx="'+sun+'" cy="35" r="14" fill="#ffedc6"/>'
+ }else
  s+=`<circle cx="${sun}" cy="56" r="20" fill="#e48a65"/><path fill="url(#lake)" d="M0 77H480V110H0Z"/>`
  function ridge(points,color,trees=false){
  let d='M0 110',p=0
@@ -50,6 +78,13 @@ function scene(seed){
  for(let j=0;j<43;j++)s+=`<path stroke="#fffef9" opacity=".75" d="M${rand()*480|0} ${80+rand()*30|0}h${rand()*48|0}"/>`
  ridge([[0,65],[54,82],[115,94],[190,123],[300,125],[359,96],[420,86],[480,63]],'#467975',true)
  ridge([[0,83],[90,114],[352,118],[450,89],[480,82]],'#245451',true)
+ if(night()){
+ for(let i=0;i<11;i++){
+ const w=rand()*24+3
+ s+='<path d="M'+(sun-w/2+rand()*10-5)+' '+(80+i*2.7)+'h'+w+'" stroke="#ffe9b3" opacity="'+(.8-i*.055)+'"/>'
+ }
+ return s.replaceAll('#fffef9','#89a8c9').replace('#d8e2db','#435e83').replace('#afc9bf','#334d70').replace('#7fa69c','#243957').replace('#467975','#12253f').replace('#245451','#091729')
+ }
  for(let [x,y,k] of [[172,21,1],[192,13,.75],[204,27,.55]])s+=`<path transform="translate(${x} ${y}) scale(${k})" d="M0 0q5 0 8 4q2 -4 7 -5" stroke="#375854" fill="none" stroke-width="1.5"/>`
  return s+'</svg>'
 }
@@ -171,18 +206,49 @@ function switchTab(t){
  if(tab==='review'){quiz=mix(data.words.filter(w=>find(w.k)));qi=0;answer=false}
  render()
 }
+let vertical=false
+try{vertical=localStorage.getItem('shiori.writing')==='vertical'}catch{}
+function layout(){
+ document.documentElement.dataset.writing=vertical?'vertical':'horizontal'
+ const label=vertical?'横書き':'縦書き'
+ $('#writing').textContent=label
+ $('#writing').setAttribute('aria-label',label+'に切り替える')
+ const body=$('.quote>div')
+ if(!body)return
+ body.style.height=''
+ if(!vertical)return
+ // Fit whole columns to the paper, including punctuation and the quiz blank.
+ const width=$('.quote').clientWidth
+ const unit=data.size*1.06
+ const min=Math.max(9,Math.floor(Math.min(412,window.innerHeight*.34)/unit))
+ let lo=min,hi=Math.max(min,Array.from(body.textContent).length+4)
+ while(lo<hi){
+ const mid=Math.floor((lo+hi)/2)
+ body.style.height=Math.ceil(mid*unit)+'px'
+ if(body.getBoundingClientRect().width<=width-1)hi=mid
+ else lo=mid+1
+ }
+ body.style.height=Math.ceil(lo*unit)+'px'
+}
+$('#writing').onclick=()=>{
+ vertical=!vertical
+ try{localStorage.setItem('shiori.writing',vertical?'vertical':'horizontal')}catch{warn()}
+ layout()
+}
+addEventListener('resize',()=>{if(vertical)layout()})
+document.fonts.ready.then(layout)
 function render(){
  document.documentElement.style.setProperty('--size',data.size+'px')
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',tab===b.dataset.tab))
  ;({read,saved,review})[tab]()
- window.scrollTo(0,0)
+ layout();window.scrollTo(0,0)
 }
 document.querySelectorAll('nav button').forEach(b=>{b.innerHTML='<i>'+icon(b.dataset.tab)+'</i>'+b.textContent;b.onclick=()=>switchTab(b.dataset.tab)})
 $('#settings').onclick=()=>{
- sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><h3>使い方</h3><p>左右にスワイプして一節をめくります。右上のしおりで一節を保存、作品名で全文を開きます。</p><p>「語句を保存」では候補を選ぶか、本文の最初と最後の文字をタップします。保存した語句は「復習」で穴埋めにできます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より33作品・60節を抜粋。ルビ・注記・段落の字下げを省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は「解説・メモ」の図書カードから確認できます。</small>`)
- section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{data.size=[17,21,25][i];save();render();modal.close()})
+ sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>左右にスワイプして一節をめくります。右上のしおりで一節を保存、作品名で全文を開きます。</p><p>「語句を保存」では候補を選ぶか、本文の最初と最後の文字をタップします。保存した語句は「復習」で穴埋めにできます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より33作品・60節を抜粋。ルビ・注記・段落の字下げを省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は「解説・メモ」の図書カードから確認できます。</small>`)
+ section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(b.dataset.mode){setTheme(b.dataset.mode);modal.close();return}data.size=[17,21,25][i];save();render();modal.close()})
 }
 addEventListener('keydown',e=>{if(!modal.open&&tab==='read'&&!focusCard&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&['ArrowLeft','ArrowRight'].includes(e.key))move(e.key==='ArrowLeft'?-1:1)})
-render();warn()
+theme();render();warn()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 

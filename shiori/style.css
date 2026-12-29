@@ -51,3 +51,29 @@ textarea,input{width:100%;padding:12px;border:1px solid #ccd4cd;border-radius:13
 @media(min-width:640px){dialog{margin:auto;border-radius:24px}header{height:88px}.bar{margin-bottom:20px}}
 @media(max-height:760px){header{height:58px}.bar{margin-bottom:6px}.actions{margin:15px 0 5px}article{min-height:calc(100svh - 308px)}.land{height:66px}.quote{padding:6px 0 12px;line-height:1.8}}
 @media(max-width:360px){header,main{padding:0 12px}.actions button{font-size:13px;padding:4px}.bar button{font-size:13px}}
+#writing{margin-left:auto;border:1px solid var(--line);border-radius:22px;padding:4px 13px;font-size:13px}
+#theme svg{width:23px;height:23px}
+@media(min-width:640px){article{min-height:clamp(320px,calc(100svh - 386px),580px)}}
+[data-theme=night]{color-scheme:dark;--ink:#e2e8f4;--teal:#a3d7db;--line:#30425e;--dim:#afbdd4;--red:#f6cb89;--paper:#15243c}
+[data-theme=night] body{background:radial-gradient(ellipse at 50% 30%,#16263f 0,#0c172c 55%,#080f21 100%) fixed}
+[data-theme=night] article{background:linear-gradient(#182943,#14233c 68%,#1c3351);border-color:#354865;box-shadow:0 6px 0 -2px #192b47,0 7px 0 -2px #40536e,0 12px 0 -5px #15233e,0 13px 0 -5px #324665,0 18px 30px -9px #03081699}
+[data-theme=night] .quote{color:#ebedf5}
+[data-theme=night] .category:before{background:#f3d399;box-shadow:0 0 10px #efc67b55}
+[data-theme=night] footer{color:#bccbe0}
+[data-theme=night] a{border-color:#618792}
+[data-theme=night] nav{background:#0d192df5}
+[data-theme=night] nav [aria-current=true] i{background:#243f55}
+[data-theme=night] .controls button,[data-theme=night] input,[data-theme=night] textarea{background:#17273f;border-color:#354961}
+[data-theme=night] .primary,[data-theme=night] .tabs .active{background:#a3d7db;color:#0e2333;border-color:#a3d7db}
+[data-theme=night] .actions:before{background:#354960}
+[data-theme=night] .chips button,[data-theme=night] .pill,[data-theme=night] .tabs{border-color:#425974}
+[data-theme=night] .chips [aria-pressed=true],[data-theme=night] .choose .chosen,[data-theme=night] mark{background:#524430;color:#ffe2af;border-color:#af8953}
+[data-theme=night] .blank{background:#274965}
+[data-theme=night] dialog::backdrop{background:#020916a8}
+[data-theme=night] #theme{color:#f4d9a7}
+[data-theme=night] .controls .primary{background:#a3d7db;color:#0e2333;border-color:#a3d7db}.modes button:first-child{flex:1.7}
+[data-writing=vertical] .quote{justify-content:center;align-items:center;line-height:1.82;letter-spacing:.06em;padding-block:12px 16px}
+[data-writing=vertical] .quote>div{writing-mode:vertical-rl;text-orientation:mixed;text-align:start;line-break:strict;overflow-wrap:anywhere;flex:none}
+[data-writing=vertical] .blank{padding:14px 1px}
+[data-writing=vertical] article{min-height:0}
+@media(max-width:360px){#writing{padding:2px 10px}header{gap:3px}}
