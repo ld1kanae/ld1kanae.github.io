@@ -917,7 +917,7 @@ async function openSuggestions(){
  stack.append(el('small','候補を探しています…'))
  const active=()=>modal.open&&content.contains(stack)
  let mod
- try{mod=await import('./suggest.js?v=1')}catch{
+ try{mod=await import('./suggest.js?v=2')}catch{
   if(active())stack.textContent='言い換え機能を読み込めませんでした。オンラインで再度お試しください。'
   return
  }
@@ -927,6 +927,7 @@ async function openSuggestions(){
  const list=mod.suggest(text,start,end,story(volume).map(d=>d===target?text:d.text),dict)
  function show(n=10){
   stack.replaceChildren(el('b','「'+q+'」'))
+  if(dict&&!dict.index)stack.append(el('small','追加の名詞辞書を取得できませんでした。'))
   if(!dict)stack.append(el('small','辞書を取得できないため、内蔵の表現のみ表示しています。'))
   if(!list.length)stack.append(el('p','候補が見つかりません。単語や短い表現を選び直してください。'))
   for(const {value,label} of list.slice(0,n)){
