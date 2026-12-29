@@ -724,27 +724,33 @@ function setupTypingSound(){
  window.addEventListener('storage',e=>{if(e.key===key){read();render()}})
  window.addEventListener('pageshow',()=>{read();render()})
  for(const event of ['pointerdown','focus','pointerup','touchend'])draft.addEventListener(event,prepare,{passive:true})
- // Count actual edits once, not both beforeinput and input or IME commits.
- let previous=draft.value
- const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ja',{granularity:'grapheme'}):null
- const count=value=>segmenter?Array.from(segmenter.segment(value)).length:Array.from(value).length
+ // Sound once per observable edit, including IME candidate changes.
+ let previous=draft.value,keySound=false
+ const active=()=>enabled&&mobile.matches
+ draft.addEventListener('keydown',e=>{
+  keySound=false
+  if(!active()||e.defaultPrevented)return
+  if(['Backspace','Delete','Convert','NonConvert'].includes(e.key)||e.keyCode===28||e.keyCode===29){
+   play();keySound=true
+  }
+ },true)
+ draft.addEventListener('keyup',()=>{keySound=false},true)
  draft.addEventListener('beforeinput',()=>{previous=draft.value},true)
- draft.addEventListener('focus',()=>{previous=draft.value})
+ draft.addEventListener('focus',()=>{previous=draft.value;keySound=false})
  draft.addEventListener('compositionstart',()=>{previous=draft.value})
  draft.addEventListener('input',e=>{
   const old=previous,next=draft.value
   previous=next
-  if(!enabled||!mobile.matches||old===next)return
+  const alreadyPlayed=keySound
+  keySound=false
+  if(!active()||alreadyPlayed)return
   const type=e.inputType||''
-  if(/^deleteContent(Backward|Forward)$/.test(type)){play();return}
-  if(!/^insert(Text|CompositionText|LineBreak|Paragraph|FromComposition)$/.test(type))return
-  // Composition updates replace the existing preedit string. Only growth
-  // represents another character; conversion and confirmation are silent.
-  if(e.isComposing||/Composition/.test(type)){
-   if(count(next)>count(old))play()
-   return
-  }
-  play()
+  if(/^delete(Content(Backward|Forward)|CompositionText)$/.test(type)){play();return}
+  if(old===next)return
+  if(/^insert(Text|CompositionText|LineBreak|Paragraph|FromComposition|ReplacementText)$/.test(type))play()
+ },true)
+ document.addEventListener('click',e=>{
+  if(active()&&e.target.closest?.('[data-act="format"]'))play()
  },true)
  render()
  return {
