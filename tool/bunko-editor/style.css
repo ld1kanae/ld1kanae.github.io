@@ -457,3 +457,7 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-width:900px){
  #workspace:not(.material).draft-vertical #inputArea{padding-bottom:var(--caret-bottom,64px)}
 }
+
+/* Keep the suggestion dialog close control visible while scrolling. */
+#modal.suggest-dialog > header{position:sticky;top:0;z-index:2;background:var(--bg);flex-shrink:0}
+#modal.suggest-dialog > header [data-act=cancel]{display:inline-flex;align-items:center;justify-content:center;visibility:visible;opacity:1;flex-shrink:0;min-width:36px;min-height:36px}
