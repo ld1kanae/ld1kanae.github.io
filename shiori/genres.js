@@ -22,7 +22,7 @@ function landscape(tag){
  '構成':['#edd6ac #cfaa71 #937453 #554946 #dd8960','#79788e #545772 #343954 #161e36 #ffdc92']
  }
  const [mist,far,mid,ink,light]=colors[tag][+dark].split(' ')
- let s='<svg class="land" viewBox="0 0 480 110" preserveAspectRatio="none" aria-hidden="true">'
+ let s='<svg class="land" viewBox="0 0 480 110" preserveAspectRatio="xMidYMax meet" aria-hidden="true">'
  function path(d,c,o=1){s+='<path fill="'+c+'" opacity="'+o+'" d="'+d+'"/>'}
  function dot(x,y,r,c,o=1){s+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" opacity="'+o+'"/>'}
  function line(d,c,w=1,o=1){s+='<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" opacity="'+o+'"/>'}
@@ -98,12 +98,9 @@ function landscape(tag){
  return s+'</svg>'
 }
 function home(){
- const tiles=Object.keys(genres).map(t=>{
- const n=t==='すべて'?cards.length:cards.filter(c=>c.tag===t).length
- return `<button class="genre" data-genre="${t}" style="--wash:${tint(t)}"><span><b>${label(t)}</b><small>${n}枚</small>${icon('right')}</span>${landscape(t)}</button>`
- }).join('')
- main.innerHTML='<div class="row homeTitle"><h2>ジャンルを選ぶ</h2></div><div class="genres">'+tiles+'</div>'+
- (data.started?`<button id="resume" class="full">続きから　${label(data.filter)}${icon('right')}</button>`:'')
+ const rows=Object.keys(genres).map(t=>`<button class="genre" data-genre="${t}">${label(t)}</button>`).join('')
+ main.innerHTML='<h1>言の葉の栞</h1><div class="genres">'+rows+'</div>'+
+ (data.started?`<button id="resume">続きから　${label(data.filter)}</button>`:'')
  main.querySelectorAll('.genre').forEach(b=>b.onclick=()=>startGenre(b.dataset.genre))
  if($('#resume'))$('#resume').onclick=()=>switchTab('read')
 }
