@@ -664,7 +664,7 @@ function travel(key){
 function setupTypingSound(){
  const names=['タイプライター A','キーボード','タイプライター B','タイプライター C']
  const key='bunko:typing-sound'
- let enabled=false,tone=0,ctx,last=-Infinity
+ let enabled=false,tone=0,ctx
  let refresh=()=>{}
  function read(){
   try{
@@ -707,7 +707,8 @@ function setupTypingSound(){
    source.buffer=sounds[index]??=keySample(ctx,index)
    source.playbackRate.value=.985+Math.random()*.03
    source.connect(ctx.destination)
-   source.start()
+   // Each strike has its own source; never stop the previous strike.
+   source.start(0)
   }catch{change({enabled:false});toast('タイピング音を再生できませんでした')}
  }
  const mobile=matchMedia('(max-width:900px)')
@@ -723,23 +724,27 @@ function setupTypingSound(){
  window.addEventListener('storage',e=>{if(e.key===key){read();render()}})
  window.addEventListener('pageshow',()=>{read();render()})
  for(const event of ['pointerdown','focus','pointerup','touchend'])draft.addEventListener(event,prepare,{passive:true})
- // Start before the textarea changes. Some IMEs emit input alone.
- let pending=false
- function strike(e){
-  if(!enabled||!mobile.matches||e.defaultPrevented||!/^((insert(Text|CompositionText|LineBreak|Paragraph|FromComposition))|deleteContent(Backward|Forward))$/.test(e.inputType))return
-  const now=performance.now()
-  if(now-last<32)return
-  last=now
-  play()
-  return true
- }
- draft.addEventListener('beforeinput',e=>{
-  pending=!!strike(e)
-  if(pending)setTimeout(()=>{pending=false},0)
- },true)
+ // Count actual edits once, not both beforeinput and input or IME commits.
+ let previous=draft.value
+ const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ja',{granularity:'grapheme'}):null
+ const count=value=>segmenter?Array.from(segmenter.segment(value)).length:Array.from(value).length
+ draft.addEventListener('beforeinput',()=>{previous=draft.value},true)
+ draft.addEventListener('focus',()=>{previous=draft.value})
+ draft.addEventListener('compositionstart',()=>{previous=draft.value})
  draft.addEventListener('input',e=>{
-  if(!pending)strike(e)
-  pending=false
+  const old=previous,next=draft.value
+  previous=next
+  if(!enabled||!mobile.matches||old===next)return
+  const type=e.inputType||''
+  if(/^deleteContent(Backward|Forward)$/.test(type)){play();return}
+  if(!/^insert(Text|CompositionText|LineBreak|Paragraph|FromComposition)$/.test(type))return
+  // Composition updates replace the existing preedit string. Only growth
+  // represents another character; conversion and confirmation are silent.
+  if(e.isComposing||/Composition/.test(type)){
+   if(count(next)>count(old))play()
+   return
+  }
+  play()
  },true)
  render()
  return {
