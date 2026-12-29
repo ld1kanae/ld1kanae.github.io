@@ -601,7 +601,7 @@ function lists(){
  const material=doc.kind!=='story'
  $('workspace').classList.toggle('material',material)
  applyDraftMode()
- for(const button of document.querySelectorAll('[data-act="find"]'))button.hidden=material
+ for(const button of document.querySelectorAll('[data-act="find"],[data-act="suggest"]'))button.hidden=material
  $('codeToggle').hidden=!material
  $('sourceLabel').textContent=material?'コード':'原文'
  for(const button of document.querySelectorAll('#workspace [data-act="preview"]')){
@@ -902,6 +902,59 @@ function showFind(index,focus=false){
  scrollToFind(start,end)
  paintFind()
 }
+for(const button of document.querySelectorAll('[data-act="suggest"]')){
+ button.onmousedown=e=>e.preventDefault()
+}
+async function openSuggestions(){
+ if(doc?.kind!=='story'||modal.open||saving||composing)return
+ const state=snap(),[text,start,end,top,left]=state,target=doc,volume=book
+ if(start===end){toast('言い換えたい部分を選択してください');return}
+ closeFind();setMenu(false)
+ const q=text.slice(start,end)
+ dialog('💭 言い換え')
+ const stack=el('div','','stack')
+ content.append(stack)
+ stack.append(el('small','候補を探しています…'))
+ const active=()=>modal.open&&content.contains(stack)
+ let mod
+ try{mod=await import('./suggest.js?v=1')}catch{
+  if(active())stack.textContent='言い換え機能を読み込めませんでした。オンラインで再度お試しください。'
+  return
+ }
+ let dict
+ try{dict=await mod.loadWords()}catch{}
+ if(!active())return
+ const list=mod.suggest(text,start,end,story(volume).map(d=>d===target?text:d.text),dict)
+ function show(n=10){
+  stack.replaceChildren(el('b','「'+q+'」'))
+  if(!dict)stack.append(el('small','辞書を取得できないため、内蔵の表現のみ表示しています。'))
+  if(!list.length)stack.append(el('p','候補が見つかりません。単語や短い表現を選び直してください。'))
+  for(const {value,label} of list.slice(0,n)){
+   const b=btn(value,()=>{
+    const scroll=modal.scrollTop
+    const preview=el('p','')
+    preview.style.whiteSpace='pre-wrap'
+    preview.append(text.slice(Math.max(0,start-60),start),el('mark',value),text.slice(end,end+60))
+    stack.replaceChildren(el('small',q+' → '+value),preview,btn('この表現に置換',()=>{
+     if(doc!==target||book!==volume||saving||composing||working!==text||draft.value!==text){
+      modal.close();toast('原稿の状態が変わりました。もう一度選択してください');return
+     }
+     modal.close()
+     draft.value=text.slice(0,start)+value+text.slice(end)
+     draft.focus({preventScroll:true});draft.setSelectionRange(start,start+value.length)
+     restoreDraftScroll(top,left);record(state)
+    },'primary'),btn('候補に戻る',()=>{show(n);modal.scrollTop=scroll}))
+    modal.scrollTop=0
+   })
+   b.style.textAlign='left'
+   const tag=el('small',label);tag.style.cssText='float:right;opacity:.7'
+   b.append(tag);stack.append(b)
+  }
+  if(list.length>n)stack.append(btn('さらに表示',()=>show(n+10)))
+ }
+ show()
+}
+
 function openFind(){
  if(!doc||doc.kind!=='story'||modal.open)return
  if(!$('reader').hidden)closeRead()
@@ -1479,7 +1532,7 @@ const actions={
  journal:()=>journal(books),
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
  save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,syncNow,draftMode:toggleDraftMode,
- find:openFind,findClose:()=>closeFind(true),findPrev:()=>stepFind(-1),findNext:()=>stepFind(1),replaceOne:()=>replaceFound(),replaceAll:()=>replaceFound(true),
+ suggest:openSuggestions,find:openFind,findClose:()=>closeFind(true),findPrev:()=>stepFind(-1),findNext:()=>stepFind(1),replaceOne:()=>replaceFound(),replaceAll:()=>replaceFound(true),
  code:()=>{if(doc&&doc.kind!=='story')setCode(!$('workspace').classList.contains('code-open'))},
  menu:()=>setMenu(!desk.classList.contains('open')),
  renameBook:()=>ask('書名を変更',book.name,name=>{book.name=name;save();lists()}),
