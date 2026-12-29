@@ -12,15 +12,35 @@ function icon(name){return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="no
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const all=cards.map(c=>c.key), find=k=>cards.find(c=>c.key===k)
 const key='shiori.v1'
-let data={pages:[],words:[],notes:{},order:all,pos:0,filter:'すべて',size:21}
+let data={pages:[],words:[],notes:{},order:all,pos:0,filter:'すべて',size:21,modern:true}
 let error=false
 try{Object.assign(data,JSON.parse(localStorage.getItem(key))||{})}catch{error=true}
 function save(){try{localStorage.setItem(key,JSON.stringify(data));error=false}catch{error=true;warn()}}
 function warn(){if(error)toast('端末に保存できません。ブラウザの保存設定をご確認ください。')}
 let timer
 function toast(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',2600)}
+// Modern readings were prepared with aozora_viewer/engine.js and checked per excerpt.
+for(const c of cards){
+ c.original=c.quote
+ if(c.modern)Object.defineProperty(c,'quote',{get:()=>data.modern?c.modern:c.original})
+}
+function displayWord(c,t){
+ const i=c.original.indexOf(t)
+ return i<0?t:c.quote.slice(i,i+t.length)
+}
+function shuffled(keys){
+ const a=keys.slice()
+ for(let i=a.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1))
+  ;[a[i],a[j]]=[a[j],a[i]]
+ }
+ return a
+}
 function filtered(){return cards.filter(c=>data.filter==='すべて'||c.tag===data.filter).map(c=>c.key)}
-if(!data.order.every(find)||filtered().length!==data.order.length){data.order=filtered();data.pos=0}
+if(!data.order.every(find)||filtered().length!==data.order.length){
+ const last=data.order[data.pos]
+ data.order=shuffled(filtered());data.pos=Math.max(0,data.order.indexOf(last))
+}
 if(data.started===undefined)data.started=!!(data.pos||data.filter!=='すべて'||data.pages.length||data.words.length)
 let tab='home',kind='一節',query='',focusCard=null,focusWord=''
 function current(){return focusCard||find(data.order[data.pos])}
@@ -31,7 +51,7 @@ function night(){return choice==='night'||(choice==='auto'&&systemNight.matches)
 function theme(){
  const dark=night()
  document.documentElement.dataset.theme=dark?'night':'day'
- $('meta[name=theme-color]').setAttribute('content',dark?'#0c172c':'#f7f5ef')
+ $('meta[name=theme-color]').setAttribute('content',dark?'#000000':'#f7f5ef')
  $('#theme').innerHTML=icon(dark?'sun':'moon')
  $('#theme').setAttribute('aria-label',dark?'ライトモードに変更':'ダークモードに変更')
  if(tab==='home'){home();return}
@@ -85,9 +105,31 @@ function scene(seed){
  return s+'</svg>'
 }
 function source(c){return `<footer><span>${c.author}</span><a href="../aozora_viewer/?work=${c.id}" target="_blank" rel="noopener">${c.title}${icon('link')}</a></footer>`}
+// Character offsets of paragraph breaks in the Aozora source, before HTML escaping.
+const paragraphBreaks={"92-54":60,"1016-81":28,"427-19":54,"472-41":51}
+function excerpt(c,word=''){
+ const split=paragraphBreaks[c.key]
+ const paragraphs=split?[c.quote.slice(0,split),c.quote.slice(split)]:[c.quote]
+ let at=0
+ const ranges=[]
+ if(word){
+  for(let i=c.quote.indexOf(word);i>=0;i=c.quote.indexOf(word,i+word.length))ranges.push([i,i+word.length])
+ }
+ return paragraphs.map(p=>{
+  const end=at+p.length
+  let html='',cursor=at
+  for(const [a,b] of ranges){
+   if(b<=at||a>=end)continue
+   const start=Math.max(a,at),stop=Math.min(b,end)
+   html+=esc(c.quote.slice(cursor,start))+'<mark>'+esc(c.quote.slice(start,stop))+'</mark>'
+   cursor=stop
+  }
+  html+=esc(c.quote.slice(cursor,end));at=end
+  return '<p>'+html+'</p>'
+ }).join('')
+}
 function card(c,word=''){
- let saved=data.pages.includes(c.key),q=esc(c.quote)
- if(word)q=q.replaceAll(esc(word),()=>'<mark>'+esc(word)+'</mark>')
+ const saved=data.pages.includes(c.key),q=excerpt(c,displayWord(c,word))
  return `<article data-genre="${c.tag}"><div class="row"><span class="category">${label(c.tag)}</span><button id="page" class="save round" aria-label="一節をお気に入りに保存" aria-pressed="${saved}">${icon('saved')}</button></div><div class="quote" tabindex="0" aria-description="長押しで範囲選択、タップでメモ"><div>${q}</div></div>${source(c)}<div class="art">${landscape(c.tag)}</div></article>`
 }
 function bind(c){
@@ -156,8 +198,11 @@ function syncSelection(){
  if(!body||modal.open||!selection?.rangeCount||selection.isCollapsed||
     !body.contains(selection.anchorNode)||!body.contains(selection.focusNode))return clearStar()
  const c=current()
- const t=selection.getRangeAt(0).toString().trim()
- if(!t||!c.quote.includes(t))return clearStar()
+ const selected=selection.getRangeAt(0).toString().trim()
+ const index=c.quote.indexOf(selected)
+ if(index<0)return clearStar()
+ const t=c.original.slice(index,index+selected.length)
+ if(!t)return clearStar()
  const already=data.words.some(w=>w.k===c.key&&w.t===t)
  picked={k:c.key,t}
  star.innerHTML=icon('saved')+(already?'お気に入り登録済み':'お気に入り')
@@ -191,16 +236,16 @@ function saved(){
 }
 function list(){
  let rows=(kind==='一節'?data.pages.map(k=>({k})):kind==='語句'?data.words:Object.keys(data.notes).filter(k=>data.notes[k]?.trim()).map(k=>({k}))).filter(({k,t})=>{
- let c=find(k);return c&&[c.quote,c.title,c.author,t,data.notes[k]].join(' ').includes(query.trim())
+ let c=find(k);return c&&[c.quote,c.original,c.title,c.author,t,data.notes[k]].join(' ').includes(query.trim())
  })
  $('#list').innerHTML=rows.length?rows.map(({k,t})=>{let c=find(k)
- return `<div class="row listItem"><button>${esc(t||(kind==='メモ'?data.notes[k]:c.quote))}<small>${c.author}『${c.title}』</small></button><button aria-label="削除">${icon('trash')}</button></div>`}).join(''):`<div class="empty"><p>${query?'該当する項目がありません':['右上の★で一節を保存できます。','本文を長押しして範囲を選び、★を押してください。','本文をタップしてメモを書けます。'][types.indexOf(kind)]}</p><button class="pill" id="return">カードに戻る</button></div>`
+ return `<div class="row listItem"><button>${esc(displayWord(c,t||'')||(kind==='メモ'?data.notes[k]:c.quote))}<small>${c.author}『${c.title}』</small></button><button aria-label="削除">${icon('trash')}</button></div>`}).join(''):`<div class="empty"><p>${query?'該当する項目がありません':['右上の★で一節を保存できます。','本文を長押しして範囲を選び、★を押してください。','本文をタップしてメモを書けます。'][types.indexOf(kind)]}</p><button class="pill" id="return">カードに戻る</button></div>`
  if($('#return'))$('#return').onclick=()=>switchTab('read')
  main.querySelectorAll('.listItem').forEach((el,i)=>{
  const {k,t}=rows[i]
  el.children[0].onclick=()=>{focusCard=find(k);focusWord=t||'';render();if(kind==='メモ')memo(focusCard)}
  el.children[1].onclick=()=>{
- sheet(kind+'を削除しますか？','<p>'+esc(t||(kind==='メモ'?data.notes[k]:find(k).quote))+'</p><button id="del" class="pill full on">削除</button>')
+ sheet(kind+'を削除しますか？','<p>'+esc(displayWord(c,t||'')||(kind==='メモ'?data.notes[k]:find(k).quote))+'</p><button id="del" class="pill full on">削除</button>')
  $('#del').onclick=()=>{if(t)data.words=data.words.filter(w=>w!==rows[i]);else if(kind==='一節')data.pages=data.pages.filter(x=>x!==k);else delete data.notes[k];save();modal.close();list()}
  }
  })
@@ -223,7 +268,9 @@ function layout(){
  // Fit whole columns to the paper, including punctuation.
  const width=body.parentElement.clientWidth-2*parseFloat(getComputedStyle(body.parentElement).paddingLeft)
  const unit=data.size*1.06
- const min=Math.max(9,Math.floor(Math.min(412,window.innerHeight*.34)/unit))
+ const art=$('.art').offsetHeight
+ const available=window.innerHeight-art-$('header').offsetHeight-150
+ const min=Math.max(10,Math.floor(available/unit))
  let lo=min,hi=Math.max(min,Array.from(body.textContent).length+4)
  while(lo<hi){
  const mid=Math.floor((lo+hi)/2)
@@ -272,7 +319,8 @@ $('#back').onclick=()=>switchTab('home')
 $('#collection').innerHTML=icon('saved')
 $('#collection').onclick=()=>switchTab('saved')
 $('#settings').onclick=()=>{
- sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームでジャンルを選ぶと、そのジャンルの先頭から始まります。「ミックス」は全ジャンルを収録順に表示します。「続きから」で前回の位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より33作品・60節を抜粋。ルビ・注記・段落の字下げを省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
+ sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><label class="row kana">現代仮名遣い<input type="checkbox" id="kana" ${data.modern?'checked':''}></label><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームでジャンルを選ぶと、そのジャンルの一節をランダムな順番で表示します。「すべて」は全ジャンルが対象です。選ぶたびに順番が変わります。「続きから」で前回の位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より${new Set(cards.map(c=>c.id)).size}作品・${cards.length}節を抜粋。ルビ・注記を省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
+ $('#kana').onchange=e=>{data.modern=e.target.checked;save();render()}
  section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(b.dataset.mode){setTheme(b.dataset.mode);modal.close();return}data.size=[17,21,25][i];save();render();modal.close()})
 }
 addEventListener('keydown',e=>{if(!modal.open&&!selectionActive()&&tab==='read'&&!focusCard&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&['ArrowLeft','ArrowRight'].includes(e.key))move(e.key==='ArrowLeft'?-1:1)})

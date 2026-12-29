@@ -1,6 +1,6 @@
 // The original tags are stable keys in previously saved reading sessions.
 const genres={
- 'すべて':['ミックス','#e2e7de','#152842'],
+ 'すべて':['すべて','#e2e7de','#152842'],
  '描写':['情景','#d7e9df','#143344'],
  '心情':['心理','#f0e0ec','#302341'],
  '人物':['人物','#f7e1cd','#382634'],
@@ -105,7 +105,7 @@ function home(){
  if($('#resume'))$('#resume').onclick=()=>switchTab('read')
 }
 function startGenre(t){
- data.filter=t;data.order=filtered();data.pos=0;data.started=true
+ data.filter=t;data.order=shuffled(filtered());data.pos=0;data.started=true
  save();switchTab('read')
 }
 
