@@ -77,3 +77,22 @@ textarea,input{width:100%;padding:12px;border:1px solid #ccd4cd;border-radius:13
 [data-writing=vertical] .blank{padding:14px 1px}
 [data-writing=vertical] article{min-height:0}
 @media(max-width:360px){#writing{padding:2px 10px}header{gap:3px}}
+body{isolation:isolate}
+#wash{position:fixed;inset:0;z-index:-1;pointer-events:none;transition:background-color .58s ease-in-out;mask-image:linear-gradient(155deg,#000b,transparent 48%,#000d)}
+.art{position:relative;margin:2px -46px 0;height:clamp(72px,12svh,122px);overflow:hidden}
+.art .land,.genre .land{position:absolute;inset:0;width:100%;height:100%;margin:0}
+.homeTitle{margin:6px 0 16px}
+.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.genre{display:block;position:relative;isolation:isolate;overflow:hidden;border:1px solid #253e3914;border-radius:18px;text-align:left;box-shadow:0 3px 7px #233a3410;background:linear-gradient(var(--paper) 24%,var(--wash));height:clamp(108px,15svh,145px);padding:0}
+.genre span{position:absolute;left:14px;right:10px;top:12px;display:flex;align-items:center;gap:9px}
+.genre b{font:700 19px var(--serif);letter-spacing:.06em}.genre small{font-size:12px}
+.genre span svg{margin-left:auto;width:17px}
+.genre .land{height:62%;top:auto;bottom:0}
+.genre:first-child{grid-column:1/-1}
+.genre:first-child span{left:18px;right:13px}
+.genre:first-child b{font-size:21px}
+#resume{margin-top:16px;background:var(--paper);border-color:var(--line)}
+[data-theme=night] .genre{border-color:#ffffff16;background:linear-gradient(165deg,#1b2b43 3%,var(--wash) 82%)}
+@media(max-width:370px){.genres{gap:10px}.genre span{left:10px;right:6px;gap:5px}.genre b{font-size:17px}nav button{padding:6px 2px}}
+@media(max-height:760px){.art{height:66px}.homeTitle{margin:0 0 9px}.genre{height:clamp(96px,14.5svh,110px)}.genres{gap:10px}.genre span{top:8px}}
+@media(prefers-reduced-motion:reduce){#wash{transition:none}}

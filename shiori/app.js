@@ -1,6 +1,7 @@
 'use strict'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog'), section=$('section')
 const paths={
+home:'M3 10L12 3L21 10V21H15V14H9V21H3Z',
 moon:'M21 14A9 9 0 0 1 10 3A9.4 9.4 0 1 0 21 14ZM17 3V9M14 6H20',
 sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 1V3M12 21V23M1 12H3M21 12H23M4 4L5.5 5.5M18.5 18.5L20 20M4 20L5.5 18.5M18.5 5.5L20 4',
 read:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',
@@ -27,7 +28,8 @@ function toast(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTim
 function mix(a){let b=a.slice();for(let i=b.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}
 function filtered(){return cards.filter(c=>data.filter==='すべて'||c.tag===data.filter).map(c=>c.key)}
 if(!data.order.every(find)||filtered().length!==data.order.length){data.order=filtered();data.pos=0}
-let tab='read',kind='一節',query='',answer=false,quiz=[],qi=0,focusCard=null,focusWord=''
+if(data.started===undefined)data.started=!!(data.pos||data.filter!=='すべて'||data.pages.length||data.words.length)
+let tab='home',kind='一節',query='',answer=false,quiz=[],qi=0,focusCard=null,focusWord=''
 function current(){return focusCard||find(data.order[data.pos])}
 const systemNight=matchMedia('(prefers-color-scheme: dark)')
 let choice='auto'
@@ -39,8 +41,9 @@ function theme(){
  $('meta[name=theme-color]').setAttribute('content',dark?'#0c172c':'#f7f5ef')
  $('#theme').innerHTML=icon(dark?'sun':'moon')
  $('#theme').setAttribute('aria-label',dark?'ライトモードに変更':'ダークモードに変更')
- const land=$('.land')
- if(land)land.outerHTML=scene(tab==='review'?find(quiz[qi].k).id:current().id)
+ if(tab==='home'){home();return}
+ const cardEl=$('article')
+ if(cardEl){$('.art').innerHTML=landscape(cardEl.dataset.genre);wash(cardEl.dataset.genre)}
 }
 function setTheme(mode){
  choice=mode
@@ -93,7 +96,7 @@ function counter(i,n){return `<span class="counter"><b>${i+1}</b>　/　${n}</sp
 function card(c,word=''){
  let saved=data.pages.includes(c.key),q=esc(c.quote)
  if(word)q=q.replaceAll(esc(word),()=>tab==='review'&&!answer?'<span class="blank">？</span>':'<mark>'+esc(word)+'</mark>')
- return `<article><div class="row"><span class="category">${c.tag}</span><button id="page" class="save round" aria-label="一節をお気に入りに保存" aria-pressed="${saved}">${icon('saved')}</button></div><div class="quote"><div>${q}</div></div>${source(c)}${scene(c.id)}</article>`
+ return `<article data-genre="${c.tag}"><div class="row"><span class="category">${label(c.tag)}</span><button id="page" class="save round" aria-label="一節をお気に入りに保存" aria-pressed="${saved}">${icon('saved')}</button></div><div class="quote"><div>${q}</div></div>${source(c)}<div class="art">${landscape(c.tag)}</div></article>`
 }
 function actions(){return `<div class="actions"><button id="words">${icon('pen')}語句を保存</button><button id="memo">${icon('note')}解説・メモ</button></div>`}
 function bind(c){
@@ -107,9 +110,10 @@ function bind(c){
  if($('#memo'))$('#memo').onclick=()=>memo(c)
 }
 function read(){
+ if(!focusCard&&!data.started){data.started=true;save()}
  const c=current()
  main.innerHTML=(focusCard?'<div class="row bar"><button id="back">'+icon('left')+'一覧に戻る</button><button id="go">ここからめくる'+icon('right')+'</button></div>':
- `<div class="row bar"><button id="filter">${icon('filter')}${data.filter==='すべて'?'絞り込み':data.filter}</button>${counter(data.pos,data.order.length)}<button id="mix">${icon('shuffle')}シャッフル</button></div>`)+card(c,focusWord)+actions()+(focusCard?'':`<div class="controls"><button id="prev">${icon('left')}前へ</button><button class="primary" id="next">次へ${icon('right')}</button></div>`)
+ `<div class="row bar"><button id="filter">${icon('filter')}${label(data.filter)}</button>${counter(data.pos,data.order.length)}<button id="mix">${icon('shuffle')}シャッフル</button></div>`)+card(c,focusWord)+actions()+(focusCard?'':`<div class="controls"><button id="prev">${icon('left')}前へ</button><button class="primary" id="next">次へ${icon('right')}</button></div>`)
  bind(c)
  if(focusCard){
  $('#back').onclick=()=>switchTab('saved')
@@ -117,8 +121,8 @@ function read(){
  return
  }
  $('#prev').onclick=()=>move(-1);$('#next').onclick=()=>move(1)
- $('#filter').onclick=filter
- $('#mix').onclick=()=>{let a=mix(data.order.filter(k=>k!==c.key));a.push(c.key);data.order=a;data.pos=0;save();render();toast('順番をシャッフルしました')}
+ $('#filter').onclick=()=>switchTab('home')
+ $('#mix').onclick=()=>{let a=mix(data.order.filter(k=>k!==c.key));a.push(c.key);data.order=a;data.pos=0;save();render(true);toast('順番をシャッフルしました')}
  let start
  const el=$('article')
  el.ontouchstart=e=>{start=e.touches.length===1&&!e.target.closest('button,a')?e.touches[0]:null}
@@ -126,17 +130,12 @@ function read(){
  let t=e.changedTouches[0],dx=t.clientX-start.clientX,dy=t.clientY-start.clientY
  if(Math.abs(dx)>52&&Math.abs(dx)>Math.abs(dy)*1.6)move(dx<0?1:-1);start=null}
 }
-function move(d){data.pos=(data.pos+d+data.order.length)%data.order.length;save();render();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('article').animate([{opacity:.35,transform:'translateX('+d*25+'px)'},{opacity:1,transform:'none'}],{duration:165})}
+function move(d){data.pos=(data.pos+d+data.order.length)%data.order.length;save();render(true);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('.quote').animate([{opacity:.35,transform:'translateX('+d*25+'px)'},{opacity:1,transform:'none'}],{duration:165})}
 function sheet(title,html){$('.heading h2').textContent=title;section.innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
 $('#close').onclick=()=>modal.close()
 modal.onclick=e=>{if(e.clientY<modal.getBoundingClientRect().top)modal.close()}
-function filter(){
- let tags=['すべて',...new Set(cards.map(c=>c.tag))]
- sheet('一節を絞り込む','<div class="chips">'+tags.map(t=>`<button aria-pressed="${t===data.filter}">${t}　${cards.filter(c=>t==='すべて'||c.tag===t).length}</button>`).join('')+'</div>')
- section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(tags[i]!==data.filter){data.filter=tags[i];data.order=filtered();data.pos=0;save();render()}modal.close()})
-}
 function memo(c){
- sheet('解説・メモ',`<small>読みどころ「${c.tag}」</small><p>${c.note}</p><h3><label for="mine">自分のメモ・例文</label></h3><textarea id="mine" rows="4" placeholder="メモを入力">${esc(data.notes[c.key]||'')}</textarea><div class="row"><small id="auto">端末に自動保存</small><a href="${c.card}" target="_blank" rel="noopener">青空文庫の図書カード${icon('link')}</a></div>`)
+ sheet('解説・メモ',`<small>読みどころ「${label(c.tag)}」</small><p>${c.note}</p><h3><label for="mine">自分のメモ・例文</label></h3><textarea id="mine" rows="4" placeholder="メモを入力">${esc(data.notes[c.key]||'')}</textarea><div class="row"><small id="auto">端末に自動保存</small><a href="${c.card}" target="_blank" rel="noopener">青空文庫の図書カード${icon('link')}</a></div>`)
  $('#mine').oninput=e=>{data.notes[c.key]=e.target.value;save();$('#auto').textContent=error?'保存できません':'保存しました'}
 }
 
@@ -237,15 +236,32 @@ $('#writing').onclick=()=>{
 }
 addEventListener('resize',()=>{if(vertical)layout()})
 document.fonts.ready.then(layout)
-function render(){
+function wash(tag){
+ const color=tag?tint(tag):'transparent'
+ $('#wash').style.backgroundColor=color
+}
+function render(turn=false){
+ const old=$('article')?.dataset.genre
+ const fade=turn&&data.filter==='すべて'&&old&&old!==current().tag&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+ const art=fade?$('.art .land:last-child'):null
  document.documentElement.style.setProperty('--size',data.size+'px')
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',tab===b.dataset.tab))
- ;({read,saved,review})[tab]()
+ ;({home,read,saved,review})[tab]()
+ const next=$('article')?.dataset.genre
+ wash(next)
+ if(art&&next){
+ const box=$('.art')
+ const incoming=box.firstElementChild
+ box.prepend(art)
+ const timing={duration:580,easing:'ease-in-out'}
+ art.animate([{opacity:1},{opacity:0}],timing).onfinish=()=>art.remove()
+ incoming.animate([{opacity:0},{opacity:1}],timing)
+ }
  layout();window.scrollTo(0,0)
 }
 document.querySelectorAll('nav button').forEach(b=>{b.innerHTML='<i>'+icon(b.dataset.tab)+'</i>'+b.textContent;b.onclick=()=>switchTab(b.dataset.tab)})
 $('#settings').onclick=()=>{
- sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>左右にスワイプして一節をめくります。右上のしおりで一節を保存、作品名で全文を開きます。</p><p>「語句を保存」では候補を選ぶか、本文の最初と最後の文字をタップします。保存した語句は「復習」で穴埋めにできます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より33作品・60節を抜粋。ルビ・注記・段落の字下げを省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は「解説・メモ」の図書カードから確認できます。</small>`)
+ sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームでジャンルを選ぶと、そのジャンルの先頭から始まります。「ミックス」は全ジャンルを収録順に表示します。「続きから」で前回の位置に戻れます。</p><p>左右にスワイプして一節をめくります。右上のしおりで一節を保存、作品名で全文を開きます。</p><p>「語句を保存」では候補を選ぶか、本文の最初と最後の文字をタップします。保存した語句は「復習」で穴埋めにできます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より33作品・60節を抜粋。ルビ・注記・段落の字下げを省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は「解説・メモ」の図書カードから確認できます。</small>`)
  section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(b.dataset.mode){setTheme(b.dataset.mode);modal.close();return}data.size=[17,21,25][i];save();render();modal.close()})
 }
 addEventListener('keydown',e=>{if(!modal.open&&tab==='read'&&!focusCard&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&['ArrowLeft','ArrowRight'].includes(e.key))move(e.key==='ArrowLeft'?-1:1)})
