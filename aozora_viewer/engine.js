@@ -165,6 +165,8 @@ export function sourceURL(book) {
   // Only catalog paths can determine the destination. URL query strings cannot
   // turn this reader into a fetcher for arbitrary addresses.
   if (!/^\d{6}\/files\/[\w-]+$/.test(book.path)) throw new Error('本文の参照先が正しくありません。');
+  // The latest official Aozora text is not yet in the mirror.
+  if (Number(book.id) === 53013 && book.path === '001579/files/53013_ruby_78491') return './text-fallback/53013.txt';
   const base = book.path.split('/').at(-1);
   return `https://raw.githubusercontent.com/aozorahack/aozorabunko_text/master/cards/${book.path}/${base}.txt`;
 }
