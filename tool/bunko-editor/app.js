@@ -911,7 +911,7 @@ async function openSuggestions(){
  if(start===end){toast('言い換えたい部分を選択してください');return}
  closeFind();setMenu(false)
  const q=text.slice(start,end)
- dialog('💭 言い換え')
+ dialog('言い換え')
  const stack=el('div','','stack')
  content.append(stack)
  stack.append(el('small','候補を探しています…'))
