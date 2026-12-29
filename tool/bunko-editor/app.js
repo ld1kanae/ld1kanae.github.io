@@ -112,6 +112,7 @@ function toast(s){
  toastTimer=setTimeout(()=>$('toast').hidden=true,3400)
 }
 function dialog(title,html=''){
+ modal.classList.remove('suggest-dialog')
  $('caption').textContent=title;content.innerHTML=html
  if(!modal.open)modal.showModal()
 }
@@ -912,6 +913,7 @@ async function openSuggestions(){
  closeFind();setMenu(false)
  const q=text.slice(start,end)
  dialog('言い換え')
+ modal.classList.add('suggest-dialog')
  const stack=el('div','','stack')
  content.append(stack)
  stack.append(el('small','候補を探しています…'))
@@ -1720,6 +1722,12 @@ async function start(){
  syncState()
  return true
 }
+modal.addEventListener('close',()=>{if(!modal.open)modal.classList.remove('suggest-dialog')})
+modal.addEventListener('click',e=>{
+ if(!modal.open||!modal.classList.contains('suggest-dialog')||e.target!==modal)return
+ const r=modal.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)modal.close()
+})
 modal.addEventListener('close',kickDriveCheck)
 $('journal').addEventListener('close',kickDriveCheck)
 document.addEventListener('visibilitychange',restoreDriveWhenSafe)
