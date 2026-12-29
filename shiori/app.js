@@ -83,7 +83,7 @@ function scene(seed){
  const w=rand()*24+3
  s+='<path d="M'+(sun-w/2+rand()*10-5)+' '+(80+i*2.7)+'h'+w+'" stroke="#ffe9b3" opacity="'+(.8-i*.055)+'"/>'
  }
- return s.replaceAll('#fffef9','#89a8c9').replace('#d8e2db','#435e83').replace('#afc9bf','#334d70').replace('#7fa69c','#243957').replace('#467975','#12253f').replace('#245451','#091729')
+ return s.replaceAll('#fffef9','#89a8c9').replace('#d8e2db','#435e83').replace('#afc9bf','#334d70').replace('#7fa69c','#243957').replace('#467975','#12253f').replace('#245451','#091729')+'</svg>'
  }
  for(let [x,y,k] of [[172,21,1],[192,13,.75],[204,27,.55]])s+=`<path transform="translate(${x} ${y}) scale(${k})" d="M0 0q5 0 8 4q2 -4 7 -5" stroke="#375854" fill="none" stroke-width="1.5"/>`
  return s+'</svg>'
