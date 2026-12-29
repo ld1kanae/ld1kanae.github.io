@@ -57,20 +57,44 @@ function forms(token){
  return endings.map(s=>!s?word:base+(s==='れば'?e+'ば':s==='よう'?o+'う':s.startsWith('て')?te+s.slice(1):s.startsWith('た')&&s!=='たい'?past+s.slice(1):(/^(な[いかく]|ず)/.test(s)?a:i)+s))
 }
 let data
+let nouns
+function loadNouns(){
+ if(!nouns)nouns=fetch(new URL('./nouns.txt',import.meta.url)).then(async r=>{
+  if(!r.ok)throw Error()
+  const index=new Map()
+  const rows=(await r.text()).split('\n---\n')[1]
+  for(const line of rows.trim().split('\n')){
+   const row=line.split(' ')
+   for(const word of row){
+    if(!index.has(word))index.set(word,[])
+    index.get(word).push(row)
+   }
+  }
+  return index
+ }).catch(()=>{nouns=null;return null})
+ return nouns
+}
 export async function loadWords(){
  if(!data)data=fetch(new URL('./words.txt',import.meta.url)).then(async r=>{
   if(!r.ok)throw Error()
   const [,pairs,verbs]=(await r.text()).split('\n---\n')
   return [pairs,verbs].map(x=>x.trim().split('\n').map(row=>row.split(' ')))
  }).catch(err=>{data=null;throw err})
- return data
+ const [base,index]=await Promise.all([data,loadNouns()])
+ return Object.assign([...base],{index})
 }
 export function suggest(text,start,end,stories,dict){
  const q=text.slice(start,end),left=text.slice(Math.max(0,start-180),start),right=text.slice(end,end+180)
+ const trimmed=q.trim()
+ if(!trimmed)return []
+ if(trimmed!==q){
+  const offset=q.indexOf(trimmed)
+  return suggest(text,start+offset,start+offset+trimmed.length,stories,dict).map(x=>({...x,value:q.slice(0,offset)+x.value+q.slice(offset+trimmed.length)}))
+ }
  const talk=/[「『][^」』]*$/.test(left)||/^[^「『]*[」』]/.test(right)
  const found=new Map()
  function add(value,score,label){
-  if(!value||q===value||found.has(value))return
+  if(!value||q===value||(found.get(value)?.score??-Infinity)>=score)return
   if(left.includes(value)||right.includes(value))score-=18
   if(/^(すごく|ちょっと|いきなり|おっかない|分かんない)/.test(value))score+=talk?12:-8
   if(/^(非常に|直ちに|理解|それゆえ)/.test(value))score+=talk?-7:6
@@ -88,6 +112,20 @@ export function suggest(text,start,end,stories,dict){
  if(q==='悲しかった')add('胸が痛んだ',60,'描写を変える')
  if(q==='不安だった')direct('気が気でなかった','胸騒ぎがした')
  if(q==='重い'&&found.size||q==='分からない')return [...found.values()].sort((a,b)=>b.score-a.score)
+ const term=q.replace(/[がをにはとのでもへ]$/,'')
+ const noun=dict?.index?.has(q)||q==='快感'?q:term
+ const suffix=q.slice(noun.length)
+ if(noun==='快感'){
+  const context=left.split(/[。！？\n]/).pop()+right.split(/[。！？\n]/)[0]
+  const choices=/勝利|勝つ|達成|成功|やり遂げ|解放/.test(context)?['爽快感','達成感','高揚感','満足感']:
+   /風|肌触り|温もり|寝心地|湯船/.test(context)?['心地よさ','気持ちよさ','心地よい感覚']:
+   ['心地よさ','快楽','気持ちよさ','心地よい感覚','喜び','陶酔感','高揚感']
+  choices.forEach((v,i)=>add(v+suffix,90-i*2,i<2?'表現の候補':'ニュアンスが変わる表現'))
+  return [...found.values()].sort((a,b)=>b.score-a.score)
+ }
+ for(const row of dict?.index?.get(noun)||[]){
+  for(const word of row)add(word+suffix,30,'関連する名詞')
+ }
  const visual=/(窓の外|顔|空|姿|景色|彼女|彼|海|目)を(じっと)?$/.test(left)
  for(const [source,rows] of [groups,...(dict||[])].entries()){
   for(const row of rows){
