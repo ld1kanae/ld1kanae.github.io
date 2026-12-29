@@ -103,7 +103,7 @@ function home(){
  return `<button class="genre" data-genre="${t}" style="--wash:${tint(t)}"><span><b>${label(t)}</b><small>${n}枚</small>${icon('right')}</span>${landscape(t)}</button>`
  }).join('')
  main.innerHTML='<div class="row homeTitle"><h2>ジャンルを選ぶ</h2></div><div class="genres">'+tiles+'</div>'+
- (data.started?`<button id="resume" class="full pill">続きから　${label(data.filter)}　${counter(data.pos,data.order.length)}${icon('right')}</button>`:'')
+ (data.started?`<button id="resume" class="full">続きから　${label(data.filter)}${icon('right')}</button>`:'')
  main.querySelectorAll('.genre').forEach(b=>b.onclick=()=>startGenre(b.dataset.genre))
  if($('#resume'))$('#resume').onclick=()=>switchTab('read')
 }
