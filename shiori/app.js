@@ -325,6 +325,26 @@ $('#settings').onclick=()=>{
  section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(b.dataset.mode){setTheme(b.dataset.mode);modal.close();return}data.size=[17,21,25][i];save();render();modal.close()})
 }
 addEventListener('keydown',e=>{if(!modal.open&&!selectionActive()&&tab==='read'&&!focusCard&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&['ArrowLeft','ArrowRight'].includes(e.key))move(e.key==='ArrowLeft'?-1:1)})
+// Android/browser Back: return to home, then require two presses to leave.
+let exitAt=0, exitTimer
+function armBack(){
+ if(history.state?.shioriGuard)return
+ history.replaceState({...history.state,shioriBase:true},'')
+ history.pushState({shioriGuard:true},'')
+}
+function resetExit(){exitAt=0;clearTimeout(exitTimer)}
+document.addEventListener('click',()=>{resetExit();armBack()},{capture:true})
+addEventListener('popstate',e=>{
+ if(e.state?.shioriGuard)return
+ if(modal.open){modal.close();resetExit();armBack();return}
+ if(tab!=='home'){switchTab('home');resetExit();armBack();return}
+ if(exitAt&&Date.now()-exitAt<2000){resetExit();history.back();return}
+ exitAt=Date.now()
+ armBack()
+ toast('もう一度戻るとアプリを閉じます')
+ exitTimer=setTimeout(resetExit,2000)
+})
 theme();render();warn()
+
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
 
