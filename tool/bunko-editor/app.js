@@ -697,7 +697,7 @@ function setupTypingSound(){
  }
  const sounds=[]
  function unlock(){
-  ctx??=new (window.AudioContext||window.webkitAudioContext)()
+  ctx??=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'})
   if(ctx.state!=='running')ctx.resume().catch(()=>{})
  }
  function play(index=tone){
@@ -710,19 +710,37 @@ function setupTypingSound(){
    source.start()
   }catch{change({enabled:false});toast('タイピング音を再生できませんでした')}
  }
- const mobile=()=>speaker.getClientRects().length>0
+ const mobile=matchMedia('(max-width:900px)')
+ function prepare(){
+  if(!enabled||!mobile.matches)return
+  try{
+   unlock()
+   sounds[tone]??=keySample(ctx,tone)
+  }catch{} // Retry on the next user gesture.
+ }
  speaker.onmousedown=e=>e.preventDefault()
  speaker.onclick=()=>{read();change({enabled:!enabled});if(enabled)play()}
  window.addEventListener('storage',e=>{if(e.key===key){read();render()}})
  window.addEventListener('pageshow',()=>{read();render()})
- draft.addEventListener('pointerup',()=>{if(enabled&&mobile())try{unlock()}catch{}})
- draft.addEventListener('input',e=>{
-  if(!enabled||!mobile()||!/^((insert(Text|CompositionText|LineBreak|Paragraph|FromComposition))|deleteContent(Backward|Forward))$/.test(e.inputType))return
+ for(const event of ['pointerdown','focus','pointerup','touchend'])draft.addEventListener(event,prepare,{passive:true})
+ // Start before the textarea changes. Some IMEs emit input alone.
+ let pending=false
+ function strike(e){
+  if(!enabled||!mobile.matches||e.defaultPrevented||!/^((insert(Text|CompositionText|LineBreak|Paragraph|FromComposition))|deleteContent(Backward|Forward))$/.test(e.inputType))return
   const now=performance.now()
   if(now-last<32)return
   last=now
   play()
- })
+  return true
+ }
+ draft.addEventListener('beforeinput',e=>{
+  pending=!!strike(e)
+  if(pending)setTimeout(()=>{pending=false},0)
+ },true)
+ draft.addEventListener('input',e=>{
+  if(!pending)strike(e)
+  pending=false
+ },true)
  render()
  return {
   add(){
