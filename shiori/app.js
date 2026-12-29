@@ -287,6 +287,7 @@ $('#writing').onclick=()=>{
 }
 addEventListener('resize',()=>{if(vertical)layout()})
 document.fonts.ready.then(layout)
+document.fonts.addEventListener('loadingdone',layout)
 function wash(tag){
  const color=tag?tint(tag):'transparent'
  $('#wash').style.backgroundColor=color
