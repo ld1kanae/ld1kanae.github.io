@@ -665,7 +665,8 @@ function travel(key){
 function setupTypingSound(){
  const names=['タイプライター A','キーボード','タイプライター B','タイプライター C']
  const key='bunko:typing-sound'
- let enabled=false,tone=0,ctx
+ let enabled=false,tone=0,volume=100,ctx,masterGain
+ const normalizeVolume=value=>Number.isFinite(value)?Math.max(0,Math.min(100,Math.round(value))):100
  let refresh=()=>{}
  function read(){
   try{
@@ -673,6 +674,7 @@ function setupTypingSound(){
   if(!saved)return
   enabled=saved?.enabled===true
   if(Number.isInteger(saved?.tone)&&names[saved.tone])tone=saved.tone
+  volume=normalizeVolume(saved.volume)
   }catch{}
  }
  read()
@@ -682,39 +684,46 @@ function setupTypingSound(){
  $('mobileBar').querySelector('.copy-icon').before(speaker)
  function render(){
   speaker.setAttribute('aria-pressed',String(enabled))
-  speaker.title='タイピング音（'+names[tone]+'）'
+  speaker.title='タイピング音（'+names[tone]+'・音量 '+volume+'%）'
   speaker.setAttribute('aria-label',speaker.title)
   speaker.style.color=enabled?'var(--accent)':'var(--dim)'
   speaker.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="'+(enabled?'M16 9q3 3 0 6M19 5q6 7 0 14':'M16 10l5 5m0-5-5 5')+'"/></svg>'
+  if(masterGain&&ctx){
+   masterGain.gain.cancelScheduledValues(ctx.currentTime)
+   masterGain.gain.setTargetAtTime(volume/100,ctx.currentTime,.015)
+  }
   refresh()
  }
  function change(patch){
   read()
   enabled=patch.enabled??enabled
   tone=patch.tone??tone
+  volume=normalizeVolume(patch.volume??volume)
   render()
-  try{localStorage.setItem(key,JSON.stringify({enabled,tone}))}
+  try{localStorage.setItem(key,JSON.stringify({enabled,tone,volume}))}
   catch{toast('タイピング音の設定を端末に保存できませんでした')}
  }
  const sounds=[]
  function unlock(){
   ctx??=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'})
+  if(!masterGain){masterGain=ctx.createGain();masterGain.gain.value=volume/100;masterGain.connect(ctx.destination)}
   if(ctx.state!=='running')ctx.resume().catch(()=>{})
  }
  function play(index=tone){
+  if(volume===0)return
   try{
    unlock()
    const source=ctx.createBufferSource()
    source.buffer=sounds[index]??=keySample(ctx,index)
    source.playbackRate.value=.985+Math.random()*.03
-   source.connect(ctx.destination)
+   source.connect(masterGain)
    // Each strike has its own source; never stop the previous strike.
    source.start(0)
   }catch{change({enabled:false});toast('タイピング音を再生できませんでした')}
  }
  const mobile=matchMedia('(max-width:900px)')
  function prepare(){
-  if(!enabled||!mobile.matches)return
+  if(!enabled||volume===0||!mobile.matches)return
   try{
    unlock()
    sounds[tone]??=keySample(ctx,tone)
@@ -758,8 +767,21 @@ function setupTypingSound(){
   add(){
    const group=el('div','','stack')
    group.append(el('strong','タイピング音'))
+   const volumeRow=el('div','','typing-volume')
+   const volumeLabel=el('label','音量')
+   volumeLabel.htmlFor='typingVolume'
+   const volumeValue=el('output','','typing-volume-value')
+   volumeValue.setAttribute('for','typingVolume')
+   const slider=el('input','')
+   slider.type='range';slider.id='typingVolume';slider.min='0';slider.max='100';slider.step='1'
+   slider.oninput=()=>change({volume:Number(slider.value)})
+   volumeRow.append(volumeLabel,volumeValue,slider)
+   group.append(volumeRow)
    const buttons=[]
    refresh=()=>{
+    slider.value=String(volume)
+    slider.setAttribute('aria-valuetext',volume+'%')
+    volumeValue.value=volume+'%'
     buttons.forEach((button,index)=>{
      button.setAttribute('aria-pressed',String(index===tone))
      button.textContent=(index===tone?'● ':'○ ')+names[index]
@@ -1018,7 +1040,7 @@ async function copy(text){
 function options(){
  dialog('変換設定');content.append($('settings').content.cloneNode(true))
  for(const item of optionBar.querySelectorAll('label'))content.firstChild.insertBefore(item.cloneNode(true),$('dict').parentElement)
- for(const cb of content.querySelectorAll('input')){
+ for(const cb of content.querySelectorAll('input[data-opt]')){
   const key=cb.dataset.opt;cb.checked=book.opts[key]
   cb.onchange=()=>{if(cb.checked&&['dropPeriod','addPeriod'].includes(key))content.querySelector('[data-opt='+(key==='dropPeriod'?'addPeriod':'dropPeriod')+']').checked=false}
  }
@@ -1047,7 +1069,7 @@ function readerOptions(){
  content.append(btn('閉じる',()=>modal.close(),'primary reader-options-close'))
 }
 function saveSettings(){
- for(const cb of content.querySelectorAll('input'))book.opts[cb.dataset.opt]=cb.checked
+ for(const cb of content.querySelectorAll('input[data-opt]'))book.opts[cb.dataset.opt]=cb.checked
  book.dict=Object.fromEntries($('dict').value.trim().split('\n').map(x=>x.trim().split(/\s+/)).filter(a=>a.length===2))
  save();updateBar();modal.close()
 }
