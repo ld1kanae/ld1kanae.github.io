@@ -123,16 +123,10 @@ html[data-theme=night]{background:black}
 
 .quote,.choose,.listItem button:first-child{font-family:"Noto Serif JP","Yu Mincho",serif}
 
-/* Preserve the original vertical literary menu. New submenus use the same typography. */
-.home-filters{display:flex;flex-direction:column;align-items:center;width:100%}
-.filter-section,.filter-options{display:flex;flex-direction:column;align-items:center;width:100%}
-.filter-options .genre{font-size:17px;min-height:clamp(44px,6.2svh,60px);letter-spacing:.12em}
-.filter-options{margin:0 0 8px}
-.filter-toggle{position:relative}
-.selected-detail{letter-spacing:0;position:absolute;left:calc(50% + 2.4em);color:var(--dim);font:13px system-ui}
-.home-filters .genre[aria-pressed=true]:not([data-value="すべて"]){color:var(--red);text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
-.filter-summary{font-size:13px;color:var(--dim);display:flex;gap:10px;align-items:center;margin-top:14px}
-.filter-summary strong{font-weight:500}
-.filter-empty{font-size:13px;color:var(--dim);max-width:240px;margin-top:8px}
-.read-choice{color:var(--teal);min-height:46px;margin-top:4px}
-#clearFilters,.filter-reset{color:var(--dim);font-size:12px;min-height:40px}
+/* A second page with the same original vertical menu, not an expanded grid. */
+main[data-view=scene]{display:flex;align-items:center;flex-direction:column;text-align:center;padding-top:clamp(8px,7svh,90px);padding-bottom:24px}
+.scene-choice{position:relative}
+.scene-choice small{position:absolute;left:calc(50% + 2em);font:12px system-ui;letter-spacing:0;color:var(--dim)}
+.scene-filters{display:flex;flex-direction:column;gap:7px;margin-top:clamp(14px,4svh,32px);width:min(100%,240px);font-size:13px;color:var(--dim)}
+.scene-filters label{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px}
+.scene-filters select{min-width:145px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--ink);background:var(--paper);font-weight:400}
