@@ -6,7 +6,8 @@ sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 1V3M12 21V23M1 12H3M21 12H23M4 4L5
 saved:'M12 2L15 8.55L22.25 9.35L16.87 14.35L18.35 21.5L12 17.9L5.65 21.5L7.13 14.35L1.75 9.35L9 8.55Z',
 left:'M15 5L8 12L15 19',right:'M9 5L16 12L9 19',link:'M5 19L19 5M6 5H19V18',close:'M5 5L19 19M5 19L19 5',
 plus:'M5 12H19M12 5V19',tick:'M4 12L9 17L20 6',trash:'M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17',
-note:'M5 3H19V21H5ZM9 8H15M9 12H15M9 16H12'
+note:'M5 3H19V21H5ZM9 8H15M9 12H15M9 16H12',
+tag:'M3 3H11L21 13L13 21L3 11ZM7.5 7A.8 .8 0 1 0 7.5 8.6A.8 .8 0 1 0 7.5 7Z'
 }
 function icon(name){return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[name]}"/></svg>`}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -193,7 +194,7 @@ modal.onclick=e=>{if(e.clientY<modal.getBoundingClientRect().top)modal.close()}
 function cardTagHTML(c){
  const [seasons,times]=sceneTags[c.key]||[[],[]];
  const tags=[...new Set([label(c.tag),...seasons,...times])];
- return '<div class="detail-tags" aria-label="タグ"><small>タグ</small><ul>'+tags.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>';
+ return '<div class="detail-tags"><ul aria-label="タグ">'+tags.map(t=>'<li>'+icon('tag')+'<span>'+esc(t)+'</span></li>').join('')+'</ul></div>';
 }
 function memo(c){
  sheet(c.title,`${cardTagHTML(c)}<small>読みどころ「${label(c.tag)}」</small><p>${c.note}</p><h3><label for="mine">自分のメモ・例文</label></h3><textarea id="mine" rows="4" placeholder="メモを入力">${esc(data.notes[c.key]||'')}</textarea><div class="row"><small id="auto">端末に自動保存</small><a href="${c.card}" target="_blank" rel="noopener">青空文庫の図書カード${icon('link')}</a></div>`)
