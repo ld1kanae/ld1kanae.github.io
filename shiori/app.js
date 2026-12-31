@@ -190,8 +190,13 @@ function move(d){if(!data.order.length)return;data.pos=(data.pos+d+data.order.le
 function sheet(title,html){$('.heading h2').textContent=title;section.innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
 $('#close').onclick=()=>modal.close()
 modal.onclick=e=>{if(e.clientY<modal.getBoundingClientRect().top)modal.close()}
+function cardTagHTML(c){
+ const [seasons,times]=sceneTags[c.key]||[[],[]];
+ const tags=[...new Set([label(c.tag),...seasons,...times])];
+ return '<div class="detail-tags" aria-label="タグ"><small>タグ</small><ul>'+tags.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>';
+}
 function memo(c){
- sheet(c.title,`<small>読みどころ「${label(c.tag)}」</small><p>${c.note}</p><h3><label for="mine">自分のメモ・例文</label></h3><textarea id="mine" rows="4" placeholder="メモを入力">${esc(data.notes[c.key]||'')}</textarea><div class="row"><small id="auto">端末に自動保存</small><a href="${c.card}" target="_blank" rel="noopener">青空文庫の図書カード${icon('link')}</a></div>`)
+ sheet(c.title,`${cardTagHTML(c)}<small>読みどころ「${label(c.tag)}」</small><p>${c.note}</p><h3><label for="mine">自分のメモ・例文</label></h3><textarea id="mine" rows="4" placeholder="メモを入力">${esc(data.notes[c.key]||'')}</textarea><div class="row"><small id="auto">端末に自動保存</small><a href="${c.card}" target="_blank" rel="noopener">青空文庫の図書カード${icon('link')}</a></div>`)
  $('#mine').oninput=e=>{data.notes[c.key]=e.target.value;save();$('#auto').textContent=error?'保存できません':'保存しました'}
 }
 
