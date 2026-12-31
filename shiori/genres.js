@@ -99,7 +99,7 @@ function landscape(tag){
 }
 
 let sceneField='season';
-let sceneGenre='すべて',sceneOther='すべて',readingOrigin=null;
+let readingOrigin=null;
 function filterText(genre,season,time){
  return [label(genre),season==='すべて'?null:season,time==='すべて'?null:time].filter(Boolean).join('・');
 }
@@ -114,23 +114,14 @@ function home(){
  if($('#resume'))$('#resume').onclick=()=>{readingOrigin=null;switchTab('read')};
 }
 function openScene(field){
- sceneField=field;sceneGenre='すべて';sceneOther='すべて';readingOrigin=null;
+ sceneField=field;readingOrigin=null;
  switchTab('scene');
 }
 function sceneMenu(){
- const isSeason=sceneField==='season';
- const options=isSeason?seasonOptions:timeOptions;
- const other=isSeason?timeOptions:seasonOptions;
- const title=isSeason?'季節':'時間';
- const optionHTML=(values,current,display=v=>v)=>values.map(v=>`<option value="${v}" ${v===current?'selected':''}>${display(v)}</option>`).join('');
- const rows=options.slice(1).map(v=>{
-   const n=filtered(sceneGenre,isSeason?v:sceneOther,isSeason?sceneOther:v).length;
-   return `<button class="genre scene-choice" data-value="${v}" ${n?'':'disabled'}>${v}<small>${n}</small></button>`;
- }).join('');
- main.innerHTML=`<h1>${title}</h1><div class="genres">${rows}</div><div class="scene-filters"><label>分類<select id="sceneGenre">${optionHTML(Object.keys(genres),sceneGenre,label)}</select></label><label>${isSeason?'時間':'季節'}<select id="sceneOther">${optionHTML(other,sceneOther)}</select></label></div>`;
- main.querySelectorAll('.scene-choice').forEach(b=>b.onclick=()=>startGenre(sceneGenre,isSeason?b.dataset.value:sceneOther,isSeason?sceneOther:b.dataset.value,sceneField));
- $('#sceneGenre').onchange=e=>{sceneGenre=e.target.value;sceneMenu();$('#sceneGenre').focus({preventScroll:true})};
- $('#sceneOther').onchange=e=>{sceneOther=e.target.value;sceneMenu();$('#sceneOther').focus({preventScroll:true})};
+ const isSeason=sceneField==='season', options=isSeason?seasonOptions:timeOptions;
+ const rows=options.slice(1).map(v=>`<button class="genre" data-value="${v}">${v}</button>`).join('');
+ main.innerHTML=`<h1>${isSeason?'季節':'時間'}</h1><div class="genres">${rows}</div>`;
+ main.querySelectorAll('.genre').forEach(b=>b.onclick=()=>startGenre('すべて',isSeason?b.dataset.value:'すべて',isSeason?'すべて':b.dataset.value,sceneField));
 }
 function startGenre(genre,season='すべて',time='すべて',origin=null){
  const keys=filtered(genre,season,time);
