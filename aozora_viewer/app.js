@@ -10,6 +10,7 @@ import {startFirebaseSync} from './firebase-sync.js';
 import {SYNOPSES} from './synopses.js';
 import {cleanHistory,rememberSearch,forgetSearch} from './search-history.js';
 import {attachBookPreview,bodyCount} from './book-preview.js';
+import {installNavigation} from './navigation.js';
 
 // Older HTML may survive a browser restore while JavaScript has updated.
 // Recover the shell instead of dereferencing missing controls and stopping.
@@ -20,6 +21,8 @@ if(!['bookmarkBtn','bookmarkMarkers','favoritesFilter','allBooksFilter','ranking
 const personalRecovery=await initPersonal();
 const $=id=>document.getElementById(id);
 const viewer=$('viewer'), library=$('library');
+let navigation;
+function setHomeVisible(visible){for(const id of ['readerHeader','stage','readerFooter'])$(id).inert=visible;document.body.classList.toggle('home-open',visible);}
 let catalog, catalogPromise, active=null, record=null, ready=false;
 const originalTargets=new WeakMap();
 let ignoreOriginalBackdropUntil=0;
@@ -80,7 +83,7 @@ function anchorIndex(){
 function alignTo(el,smooth=false){if(!el)return;const p=getPos()+readingEdge()-el.getBoundingClientRect().right;if(smooth)glideTo(p);else{stopGlide();setPos(p);}}
 function updateUI(){const p=maxScroll()?getPos()/maxScroll():0;$('seek').value=Math.round(p*1000);$('pct').textContent=Math.round(p*100)+'%';anchorIndex();updateBookmarks();}
 function savePos(){if(!ready||!active)return;storage.set('position:'+active.id,{block:anchorIndex(),ratio:maxScroll()?getPos()/maxScroll():0,point:centerPoint(viewer,viewer.querySelectorAll('[data-block]'),record.blocks),at:Date.now()});storage.set('lastWork',active.id);}
-function rememberReader(id){storage.set('lastWork',id);storage.set('lastView','reader');const url=new URL(location.href);url.searchParams.set('work',id);history.replaceState({},'',url);}
+function rememberReader(id){storage.set('lastWork',id);storage.set('lastView','reader');}
 function applyScale(keep=true){
   const el=keep?blocks[anchorIndex()]:null;
   document.documentElement.style.setProperty('--fsz',(16*scales[scaleIdx]*(matchMedia('(max-width:640px)').matches?1:.9))+'px');
@@ -102,9 +105,10 @@ async function getCatalog(){
   })().catch(error=>{catalogPromise=null;throw error;});
   return catalogPromise;
 }
-async function showLibrary(){
-  savePos();loadEpoch++;renderEpoch++;controller?.abort();storage.set('lastView','home');const url=new URL(location.href);url.searchParams.delete('work');history.replaceState({},'',url);
-  wake();if(!library.open)library.showModal();if($('toast').classList.contains('show'))library.append($('toast'));$('closeLibrary').hidden=!active;
+async function showLibrary({fromNavigation=false}={}){
+  if(!fromNavigation&&navigation?.work!==null){navigation.home();return;}
+  savePos();loadEpoch++;renderEpoch++;controller?.abort();storage.set('lastView','home');
+  wake();setHomeVisible(true);if(!library.open)library.show();if($('toast').classList.contains('show'))library.append($('toast'));$('closeLibrary').hidden=!active;
   try{await getCatalog();if(library.open)runSearch({restore:true});}catch(error){$('searchStatus').textContent=error.message;$('results').replaceChildren();const b=document.createElement('button');b.className='btn';b.textContent='再読み込み';b.onclick=showLibrary;$('results').append(b);}
 }
 function runSearch({restore=false}={}){
@@ -164,7 +168,7 @@ async function showBookPreview(book){
 }
 $('closePreview').onclick=()=>$('bookPreview').close();
 $('bookPreview').addEventListener('close',()=>{previewEpoch++;previewController?.abort();});
-function navigate(id){commitSearch();if(String(id)===new URLSearchParams(location.search).get('work')){openBook(id);return;}history.pushState({},'',`?work=${id}`);openBook(id);}
+function navigate(id){commitSearch();navigation.open(id);}
 
 let worker, jobId=0;
 const jobs=new Map();
@@ -200,7 +204,7 @@ async function openBook(id,{refresh=false}={}){
   const epoch=++loadEpoch;++renderEpoch;savePos();ready=false;stopGlide();controller?.abort();controller=new AbortController();const requestController=controller;
   if(library.open)libraryScroll=library.scrollTop;
   if(library.contains(document.activeElement))document.activeElement.blur();
-  library.close();viewportLayout.sync();$('info').close();$('original').close();state('本文を準備しています…');wake();
+  library.close();setHomeVisible(false);viewportLayout.sync();$('info').close();$('original').close();state('本文を準備しています…');wake();
   let restoringCache=false,enhanced=null;
   try{
     await getCatalog();if(epoch!==loadEpoch)return;
@@ -331,7 +335,7 @@ function showInfo(){
 }
 
 $('libraryBtn').onclick=showLibrary;$('startBtn').onclick=showLibrary;
-$('closeLibrary').onclick=()=>{if(active){libraryScroll=library.scrollTop;rememberReader(active.id);library.close();}};library.addEventListener('cancel',e=>{if(!active)e.preventDefault();else{libraryScroll=library.scrollTop;rememberReader(active.id);}});
+$('closeLibrary').onclick=()=>{if(active)navigate(active.id);};library.addEventListener('cancel',e=>e.preventDefault());
 $('searchForm').onsubmit=e=>{e.preventDefault();clearTimeout(searchTimer);commitSearch();runSearch();};
 $('query').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runSearch,120);};
 let searchHistory=cleanHistory(storage.get('searchHistory',null)),pendingDelete=null;
@@ -368,7 +372,7 @@ $('exportData').onclick=()=>{const blob=new Blob([JSON.stringify(exportPersonal(
 $('importData').onchange=async()=>{const file=$('importData').files?.[0];if(!file)return;try{if(file.size>5e6)throw Error('保存ファイルが大きすぎます。');await importPersonal(JSON.parse(await file.text()));favorites=storage.get('favorites',[]);if(library.open)runSearch();if(ready)updateBookmarks();$('savedDataMessage').textContent='お気に入りと栞を復元しました。';}catch(error){$('savedDataMessage').textContent=error.message;}finally{$('importData').value='';}};
 addEventListener('storage',event=>{if(event.key==='aozora:favorites'){favorites=storage.get('favorites',[]);if(library.open)runSearch();}if(event.key?.startsWith('aozora:bookmarks:')&&ready)updateBookmarks();});
 $('reconvertBtn').onclick=async()=>{const id=active.id;try{await cacheDelete(id);}catch{}openBook(id,{refresh:true});};
-for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d){if(d===$('original')&&Date.now()<ignoreOriginalBackdropUntil)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(d!==library||active)d.close();}}});}
+for(const d of document.querySelectorAll('dialog')){d.addEventListener('close',wake);d.addEventListener('click',e=>{if(e.target===d&&d!==library){if(d===$('original')&&Date.now()<ignoreOriginalBackdropUntil)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});}
 $('topBtn').onclick=()=>glideTo(0);
 function jumpChapter(dir){if(jumpMode==='bookmark'){const target=bookmarkTargets(dir)[0];if(target){const box=viewer.getBoundingClientRect();glideTo(getPos()+(box.left+box.right)/2-(target.rect.left+target.rect.right)/2);}return;}const i=anchorIndex();if(dir>0){const next=chapters.find(el=>blocks.indexOf(el)>i+1);if(next)alignTo(next,true);else glideTo(maxScroll());}else{const prev=chapters.filter(el=>blocks.indexOf(el)<=i-2).at(-1);if(prev)alignTo(prev,true);else glideTo(0);}}
 $('nextCh').onclick=()=>jumpChapter(1);$('prevCh').onclick=()=>jumpChapter(-1);
@@ -410,13 +414,12 @@ function resizeLayout(){
 }
 const viewportLayout=installViewport(window,document.documentElement,resizeLayout);
 addEventListener('pagehide',savePos);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')savePos();});
-addEventListener('popstate',()=>{const id=new URLSearchParams(location.search).get('work');if(id)openBook(id);else{loadEpoch++;controller?.abort();showLibrary();}});
 applyScale(false);wake();if(personalRecovery.restored)toast('予備コピーに残っていたお気に入り・栞を読み込みました。');
 const initial=new URLSearchParams(location.search).get('work');
 const lastWork=storage.get('lastWork',recent[0]?.id);
-if(initial&&/^\d{1,6}$/.test(initial))openBook(Number(initial));
-else if(storage.get('lastView')!=='home'&&Number.isSafeInteger(lastWork)&&lastWork>0)openBook(lastWork);
-else showLibrary();
+const initialWork=initial&&/^\d{1,6}$/.test(initial)?Number(initial):storage.get('lastView')!=='home'&&Number.isSafeInteger(lastWork)&&lastWork>0?lastWork:null;
+navigation=installNavigation(window,{initialWork,onHome:()=>showLibrary({fromNavigation:true}),onWork:openBook,onExitPrompt:()=>toast('もう一度戻ると終了します'),dismissOverlay:()=>{const dialog=[...document.querySelectorAll('dialog[open]')].filter(d=>d!==library).at(-1);if(!dialog)return false;dialog.close();return true;}});
+if(initialWork!==null)openBook(initialWork);else showLibrary({fromNavigation:true});
 window.__aozoraBoot?.ready();
 startFirebaseSync({status:$('syncStatus'),button:$('syncLogin'),retry:$('syncRetry'),emailForm:$('syncEmailForm'),emailInput:$('syncEmail'),passwordInput:$('syncPassword'),emailLogin:$('syncEmailLogin'),emailRegister:$('syncEmailRegister'),emailLink:$('syncEmailLink'),onChange:()=>{favorites=storage.get('favorites',[]);if(library.open)runSearch();if(ready)updateBookmarks();}});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});

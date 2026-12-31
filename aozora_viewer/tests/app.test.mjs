@@ -15,7 +15,7 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
   globalThis.indexedDB=indexedDB;globalThis.innerWidth=390;globalThis.innerHeight=844;
   globalThis.addEventListener=w.addEventListener.bind(w);globalThis.requestAnimationFrame=w.requestAnimationFrame.bind(w);globalThis.cancelAnimationFrame=w.cancelAnimationFrame.bind(w);
   globalThis.matchMedia=()=>({matches:false});globalThis.getComputedStyle=w.getComputedStyle.bind(w);
-  for(const dialog of doc.querySelectorAll('dialog')){dialog.showModal=()=>{dialog.open=true;};dialog.close=()=>{if(dialog.open){dialog.open=false;dialog.dispatchEvent(new w.Event('close'));}};}
+  for(const dialog of doc.querySelectorAll('dialog')){dialog.show=()=>{dialog.open=true;};dialog.showModal=()=>{dialog.open=true;};dialog.close=()=>{if(dialog.open){dialog.open=false;dialog.dispatchEvent(new w.Event('close'));}};}
   const book={id:46349,title:'檸檬',subtitle:'',author:'梶井基次郎',spelling:'旧字旧仮名',path:'000074/files/46349_ruby_23599',kana:'れもん',encoding:'UTF-8',updated:'2011-04-27',card:'https://www.aozora.gr.jp/cards/000074/card46349.html'};
   const unrankedBook={...book,id:999999,title:'ランキング外の検証作品',author:'検証著者',kana:'らんきんぐがいのけんしょうさくひん',subtitle:'',spelling:'新字新仮名'};
   const modernBook={...book,id:42,title:'鼻',author:'芥川竜之介',kana:'はな',spelling:'新字新仮名'};
@@ -61,6 +61,10 @@ test('home controls, source spacing, original click/long press, bookmarks and ca
     assert.equal(w.getComputedStyle(doc.querySelector('#viewer rt')).visibility,'hidden');assert.notEqual(w.getComputedStyle(doc.querySelector('#viewer rt')).display,'none');$('viewer').scrollLeft=-123;
     assert.equal($('rubyBtn').getAttribute('aria-pressed'),'false');$('rubyBtn').click();assert(!doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,true);assert.equal(w.getComputedStyle(doc.querySelector('#viewer rt')).visibility,'visible');await new Promise(r=>setTimeout(r,40));assert.equal($('viewer').scrollLeft,-123,'ruby toggle must preserve the exact scroll position');assert.equal(w.localStorage.getItem('aozora:ruby'),'true');$('rubyBtn').click();assert(doc.body.classList.contains('hide-ruby'));assert.equal($('rubyToggle').checked,false);
     $('libraryBtn').click();await waitFor(()=>$('library').open);$('query').value='';$('favoritesFilter').click();assert.equal(doc.querySelectorAll('.book-row').length,1);doc.querySelector('#results .favorite-toggle').click();await waitFor(()=>doc.querySelectorAll('.book-row').length===0);assert.equal(doc.querySelectorAll('.book-row').length,0);assert.match($('searchStatus').textContent,/お気に入りはまだありません/);assert.deepEqual(JSON.parse(w.localStorage.getItem('aozora:favorites')),[]);
+    $('allBooksFilter').click();doc.querySelector('[data-book="46349"]').click();await waitFor(()=>$('state').hidden&&!$('library').open);
+    assert.equal($('stage').inert,false);assert.equal(w.history.state.screen,'reader');
+    w.history.back();await waitFor(()=>$('library').open);assert.equal(w.location.search,'');assert.equal($('stage').inert,true);assert.equal(w.history.state.screen,'home');
+    w.history.back();await waitFor(()=>w.history.state.screen==='boundary');assert($('library').open);assert.equal($('toast').textContent,'もう一度戻ると終了します');
     assert(calls.every(url=>url==='./catalog.json.gz'||url.startsWith('https://raw.githubusercontent.com/aozorahack/aozorabunko_text/')||url.startsWith('https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/')||url.endsWith('/rare-readings.json.gz')));
   }finally{w.close();}
 });
