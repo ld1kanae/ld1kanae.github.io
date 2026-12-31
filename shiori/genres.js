@@ -106,19 +106,21 @@ function filterText(genre,season,time){
 }
 function filterSection(name,field,options){
  const expanded=openFilters.has(field),chosen=homeDraft[field];
- return `<section class="filter-section"><button class="filter-toggle" data-toggle="${field}" aria-expanded="${expanded}" aria-controls="choices-${field}"><span>${name}</span><span class="filter-value">${chosen}<span aria-hidden="true" class="chevron">${expanded?'⌃':'⌄'}</span></span></button><div id="choices-${field}" class="filter-options" ${expanded?'':'hidden'}>${options.map(v=>`<button data-field="${field}" data-value="${v}" aria-pressed="${v===chosen}">${v}</button>`).join('')}</div></section>`;
+ return `<div class="filter-section"><button class="genre filter-toggle" data-toggle="${field}" aria-expanded="${expanded}" aria-controls="choices-${field}">${name}${chosen==='すべて'?'':`<small class="selected-detail">${chosen}</small>`}</button><div id="choices-${field}" class="filter-options" ${expanded?'':'hidden'}>${options.filter(v=>v!=='すべて').map(v=>`<button class="genre" data-field="${field}" data-value="${v}" aria-pressed="${v===chosen}">${v}</button>`).join('')}${chosen==='すべて'?'':`<button class="filter-reset" data-field="${field}" data-value="すべて">指定なしに戻す</button>`}</div></div>`;
 }
 function home(){
  if(!homeDraft)homeDraft={genre:data.filter,season:data.season,time:data.time};
  const rows=Object.keys(genres).map(t=>`<button class="genre" data-field="genre" data-value="${t}" aria-pressed="${t===homeDraft.genre}">${label(t)}</button>`).join('');
  const {genre,season,time}=homeDraft;
  const count=filtered(genre,season,time).length;
- main.innerHTML=`<h1>言の葉の栞</h1><div class="home-filters"><div class="filter-heading">分類</div><div class="genres">${rows}</div>${filterSection('季節','season',seasonOptions)}${filterSection('時間','time',timeOptions)}<div class="filter-summary" role="status"><span>${filterText(genre,season,time)}</span><strong>${count} 節</strong></div>${count?'':'<p class="filter-empty">条件に合う一節がありません。条件を変更してください。</p>'}<button class="primary full" id="startReading" ${count?'':'disabled'}>読む</button><button id="clearFilters" ${genre==='すべて'&&season==='すべて'&&time==='すべて'?'hidden':''}>条件をクリア</button></div>`+
+ main.innerHTML=`<h1>言の葉の栞</h1><div class="home-filters"><div class="genres">${rows}${filterSection('季節','season',seasonOptions)}${filterSection('時間','time',timeOptions)}</div><div class="filter-summary" role="status"><span>${filterText(genre,season,time)}</span><strong>${count} 節</strong></div>${count?'':'<p class="filter-empty">条件に合う一節がありません。条件を変更してください。</p>'}<button class="genre read-choice" id="startReading" ${count?'':'disabled'}>読む</button><button id="clearFilters" ${genre==='すべて'&&season==='すべて'&&time==='すべて'?'hidden':''}>条件をクリア</button></div>`+
  (data.started&&data.order.length?`<button id="resume">続きから　${filterText(data.filter,data.season,data.time)}</button>`:'');
  main.querySelectorAll('[data-field]').forEach(b=>b.onclick=()=>{
   homeDraft[b.dataset.field]=b.dataset.value;
   const selector=`[data-field="${b.dataset.field}"][data-value="${b.dataset.value}"]`;
-  home();main.querySelector(selector)?.focus({preventScroll:true});
+  if(b.dataset.field!=='genre'){
+   openFilters.delete(b.dataset.field);home();main.querySelector(`[data-toggle="${b.dataset.field}"]`)?.focus({preventScroll:true});
+  }else{home();main.querySelector(selector)?.focus({preventScroll:true});}
  });
  main.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{
   const field=b.dataset.toggle;
