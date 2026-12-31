@@ -231,7 +231,8 @@ function syncSelection(){
  if(!t)return clearStar()
  const already=data.words.some(w=>w.k===c.key&&w.t===t)
  picked={k:c.key,t}
- star.innerHTML=icon('saved')+(already?'お気に入り登録済み':'お気に入り')
+ star.innerHTML=icon('saved')+(already?'登録済み':'お気に入り')
+ star.setAttribute('aria-label',already?'語句はお気に入り登録済み':'選択した語句をお気に入りに追加')
  star.hidden=false
 }
 document.addEventListener('selectionchange',syncSelection)
