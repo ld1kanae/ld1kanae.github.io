@@ -12,7 +12,7 @@ function icon(name){return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="no
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const all=cards.map(c=>c.key), find=k=>cards.find(c=>c.key===k)
 const key='shiori.v1'
-let data={pages:[],words:[],notes:{},order:all,pos:0,filter:'すべて',size:21,modern:true}
+let data={pages:[],words:[],notes:{},order:all,pos:0,filter:'すべて',season:'すべて',time:'すべて',size:21,modern:true}
 let error=false
 try{Object.assign(data,JSON.parse(localStorage.getItem(key))||{})}catch{error=true}
 function save(){try{localStorage.setItem(key,JSON.stringify(data));error=false}catch{error=true;warn()}}
@@ -36,11 +36,17 @@ function shuffled(keys){
  }
  return a
 }
-function filtered(){return cards.filter(c=>data.filter==='すべて'||c.tag===data.filter).map(c=>c.key)}
-if(!data.order.every(find)||filtered().length!==data.order.length){
+if(!Object.hasOwn(genres,data.filter))data.filter='すべて'
+if(!seasonOptions.includes(data.season))data.season='すべて'
+if(!timeOptions.includes(data.time))data.time='すべて'
+function filtered(genre=data.filter,season=data.season,time=data.time){return cards.filter(c=>matchesScene(c,genre,season,time)).map(c=>c.key)}
+const available=new Set(filtered())
+if(!Array.isArray(data.order))data.order=[]
+if(data.order.length!==available.size||new Set(data.order).size!==data.order.length||!data.order.every(k=>available.has(k))){
  const last=data.order[data.pos]
  data.order=shuffled(filtered());data.pos=Math.max(0,data.order.indexOf(last))
 }
+data.pos=Math.max(0,Math.min(Number.isInteger(data.pos)?data.pos:0,Math.max(0,data.order.length-1)))
 if(data.started===undefined)data.started=!!(data.pos||data.filter!=='すべて'||data.pages.length||data.words.length)
 let tab='home',kind='一節',query='',focusCard=null,focusWord=''
 function current(){return focusCard||find(data.order[data.pos])}
@@ -151,6 +157,7 @@ function bind(c){
 function read(){
  if(!focusCard&&!data.started){data.started=true;save()}
  const c=current()
+ if(!c){tab='home';render();return}
  main.innerHTML=card(c,focusWord)
  bind(c)
  if(focusCard)return
@@ -179,7 +186,7 @@ function read(){
   if(x<.14||x>.86){e.stopPropagation();move(x<.14?-1:1)}
  },true)
 }
-function move(d){data.pos=(data.pos+d+data.order.length)%data.order.length;save();render(true);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('.quote').animate([{opacity:.35,transform:'translateX('+d*25+'px)'},{opacity:1,transform:'none'}],{duration:165})}
+function move(d){if(!data.order.length)return;data.pos=(data.pos+d+data.order.length)%data.order.length;save();render(true);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('.quote').animate([{opacity:.35,transform:'translateX('+d*25+'px)'},{opacity:1,transform:'none'}],{duration:165})}
 function sheet(title,html){$('.heading h2').textContent=title;section.innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
 $('#close').onclick=()=>modal.close()
 modal.onclick=e=>{if(e.clientY<modal.getBoundingClientRect().top)modal.close()}
@@ -296,7 +303,7 @@ function render(turn=false){
  clearStar();wasSelecting=false
  main.dataset.view=tab
  const old=$('article')?.dataset.genre
- const fade=turn&&data.filter==='すべて'&&old&&old!==current().tag&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+ const fade=turn&&data.filter==='すべて'&&old&&old!==current()?.tag&&!matchMedia('(prefers-reduced-motion: reduce)').matches
  const art=fade?$('.art .land:last-child'):null
  document.documentElement.style.setProperty('--size',data.size+'px')
  $('#back').hidden=tab==='home'
@@ -320,7 +327,7 @@ $('#back').onclick=()=>switchTab('home')
 $('#collection').innerHTML=icon('saved')
 $('#collection').onclick=()=>switchTab('saved')
 $('#settings').onclick=()=>{
- sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><label class="row kana">現代仮名遣い<input type="checkbox" id="kana" ${data.modern?'checked':''}></label><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームでジャンルを選ぶと、そのジャンルの一節をランダムな順番で表示します。「すべて」は全ジャンルが対象です。選ぶたびに順番が変わります。「続きから」で前回の位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より${new Set(cards.map(c=>c.id)).size}作品・${cards.length}節を抜粋。ルビ・注記を省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
+ sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><label class="row kana">現代仮名遣い<input type="checkbox" id="kana" ${data.modern?'checked':''}></label><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームで分類・季節・時間を組み合わせ、「読む」を押すと、すべての条件に合う一節をランダムな順番で表示します。「すべて」の項目は絞り込みません。「続きから」で前回の条件と位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より${new Set(cards.map(c=>c.id)).size}作品・${cards.length}節を抜粋。ルビ・注記を省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
  $('#kana').onchange=e=>{data.modern=e.target.checked;save();render()}
  section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(b.dataset.mode){setTheme(b.dataset.mode);modal.close();return}data.size=[17,21,25][i];save();render();modal.close()})
 }
