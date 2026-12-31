@@ -107,7 +107,7 @@ function home(){
  const rows=Object.keys(genres).map(t=>`<button class="genre" data-genre="${t}">${label(t)}</button>`).join('');
  main.innerHTML='<h1>言の葉の栞</h1><div class="genres">'+rows+
  '<button class="genre" id="seasonMenu">季節</button><button class="genre" id="timeMenu">時間</button></div>'+
- (data.started&&data.order.length?`<button id="resume">続きから　${filterText(data.filter,data.season,data.time)}</button>`:'');
+ (data.started&&data.order.length?`<button id="resume">続きから　${esc(tagFilterName()||filterText(data.filter,data.season,data.time))}</button>`:'');
  main.querySelectorAll('[data-genre]').forEach(b=>b.onclick=()=>startGenre(b.dataset.genre));
  $('#seasonMenu').onclick=()=>openScene('season');
  $('#timeMenu').onclick=()=>openScene('time');
@@ -124,10 +124,10 @@ function sceneMenu(){
  main.querySelectorAll('.genre').forEach(b=>b.onclick=()=>startGenre('すべて',isSeason?b.dataset.value:'すべて',isSeason?'すべて':b.dataset.value,sceneField));
 }
 function startGenre(genre,season='すべて',time='すべて',origin=null){
- const keys=filtered(genre,season,time);
+ const keys=filtered(genre,season,time,null);
  if(!keys.length)return;
  readingOrigin=origin;
- data.filter=genre;data.season=season;data.time=time;data.order=shuffled(keys);data.pos=0;data.started=true;
+ data.filter=genre;data.season=season;data.time=time;data.tagFilter=null;data.order=shuffled(keys);data.pos=0;data.started=true;
  save();switchTab('read');
 }
 function goBack(){
