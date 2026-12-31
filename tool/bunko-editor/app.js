@@ -56,6 +56,41 @@ function refreshPageTitle(){
  const whole=reading&&$('reader').dataset.mode==='whole'
  setPageTitle(whole?'whole':materialMode(),reading&&!whole?book?.docs.find(d=>d.id===readerTarget)||doc:doc)
 }
+// Keep one extra entry, even after reloads and repeated chapter changes.
+const browserHistory=window.history
+let exitTimer=null, activeRoute=location.href
+function guardBack(){
+ if(exitTimer&&$('toast').textContent==='もう一度戻ると終了します')$('toast').hidden=true
+ clearTimeout(exitTimer)
+ exitTimer=null
+ if(browserHistory.state?.bunkoBack==='guard')return
+ browserHistory.replaceState({bunkoBack:'base'},'')
+ browserHistory.pushState({bunkoBack:'guard'},'')
+}
+addEventListener('popstate',event=>{
+ clearTimeout(exitTimer)
+ exitTimer=null
+ if(event.state?.bunkoBack!=='base'){
+  if(event.state?.bunkoBack==='guard')browserHistory.replaceState(event.state,'',activeRoute)
+  return
+ }
+ // Keep the editing URL until the existing unsaved-changes check succeeds.
+ browserHistory.replaceState(event.state,'',activeRoute)
+ if(modal.open||$('journal').open){
+  guardBack()
+  ;(modal.open?modal:$('journal')).close()
+  return
+ }
+ if(book)shelf()
+ if(book){guardBack();return}
+ toast('もう一度戻ると終了します')
+ exitTimer=setTimeout(()=>{
+  if($('toast').textContent==='もう一度戻ると終了します')$('toast').hidden=true
+  guardBack()
+ },2000)
+})
+addEventListener('pageshow',e=>{if(e.persisted)guardBack()})
+guardBack()
 function setRoute(mode=materialMode(),target=doc){
  const params=new URLSearchParams(location.search)
  for(const key of ['book','doc','view','b','d','v'])params.delete(key)
@@ -68,7 +103,8 @@ function setRoute(mode=materialMode(),target=doc){
   else if(mode==='preview'&&target?.kind==='story')params.set('v','p')
  }
  const search=params.toString(),url=location.pathname+(search?'?'+search:'')
- if(location.pathname+location.search!==url)window.history.replaceState(null,'',url)
+ if(location.pathname+location.search!==url)browserHistory.replaceState(browserHistory.state,'',url)
+ activeRoute=location.href
  setPageTitle(mode,target)
 }
 function read(b,d,savePoint){
@@ -334,6 +370,7 @@ function stash(){
  if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop,draft.scrollLeft])
 }
 function enter(b,target){
+ guardBack()
  setMenu(false)
  $('home').hidden=true;desk.hidden=false;book=b
  select(target||b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
