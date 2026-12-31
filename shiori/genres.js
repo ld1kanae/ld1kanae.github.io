@@ -97,15 +97,41 @@ function landscape(tag){
  }
  return s+'</svg>'
 }
-function home(){
- const rows=Object.keys(genres).map(t=>`<button class="genre" data-genre="${t}">${label(t)}</button>`).join('')
- main.innerHTML='<h1>言の葉の栞</h1><div class="genres">'+rows+'</div>'+
- (data.started?`<button id="resume">続きから　${label(data.filter)}</button>`:'')
- main.querySelectorAll('.genre').forEach(b=>b.onclick=()=>startGenre(b.dataset.genre))
- if($('#resume'))$('#resume').onclick=()=>switchTab('read')
-}
-function startGenre(t){
- data.filter=t;data.order=shuffled(filtered());data.pos=0;data.started=true
- save();switchTab('read')
-}
 
+// Home selection is separate from the active reading session until 読む is pressed.
+let homeDraft=null;
+const openFilters=new Set();
+function filterText(genre,season,time){
+ return [label(genre),season==='すべて'?null:season,time==='すべて'?null:time].filter(Boolean).join('・');
+}
+function filterSection(name,field,options){
+ const expanded=openFilters.has(field),chosen=homeDraft[field];
+ return `<section class="filter-section"><button class="filter-toggle" data-toggle="${field}" aria-expanded="${expanded}" aria-controls="choices-${field}"><span>${name}</span><span class="filter-value">${chosen}<span aria-hidden="true" class="chevron">${expanded?'⌃':'⌄'}</span></span></button><div id="choices-${field}" class="filter-options" ${expanded?'':'hidden'}>${options.map(v=>`<button data-field="${field}" data-value="${v}" aria-pressed="${v===chosen}">${v}</button>`).join('')}</div></section>`;
+}
+function home(){
+ if(!homeDraft)homeDraft={genre:data.filter,season:data.season,time:data.time};
+ const rows=Object.keys(genres).map(t=>`<button class="genre" data-field="genre" data-value="${t}" aria-pressed="${t===homeDraft.genre}">${label(t)}</button>`).join('');
+ const {genre,season,time}=homeDraft;
+ const count=filtered(genre,season,time).length;
+ main.innerHTML=`<h1>言の葉の栞</h1><div class="home-filters"><div class="filter-heading">分類</div><div class="genres">${rows}</div>${filterSection('季節','season',seasonOptions)}${filterSection('時間','time',timeOptions)}<div class="filter-summary" role="status"><span>${filterText(genre,season,time)}</span><strong>${count} 節</strong></div>${count?'':'<p class="filter-empty">条件に合う一節がありません。条件を変更してください。</p>'}<button class="primary full" id="startReading" ${count?'':'disabled'}>読む</button><button id="clearFilters" ${genre==='すべて'&&season==='すべて'&&time==='すべて'?'hidden':''}>条件をクリア</button></div>`+
+ (data.started&&data.order.length?`<button id="resume">続きから　${filterText(data.filter,data.season,data.time)}</button>`:'');
+ main.querySelectorAll('[data-field]').forEach(b=>b.onclick=()=>{
+  homeDraft[b.dataset.field]=b.dataset.value;
+  const selector=`[data-field="${b.dataset.field}"][data-value="${b.dataset.value}"]`;
+  home();main.querySelector(selector)?.focus({preventScroll:true});
+ });
+ main.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{
+  const field=b.dataset.toggle;
+  if(openFilters.has(field))openFilters.delete(field);else openFilters.add(field);
+  home();main.querySelector(`[data-toggle="${field}"]`)?.focus({preventScroll:true});
+ });
+ $('#clearFilters').onclick=()=>{homeDraft={genre:'すべて',season:'すべて',time:'すべて'};home();$('#startReading').focus({preventScroll:true})};
+ $('#startReading').onclick=()=>startGenre(genre,season,time);
+ if($('#resume'))$('#resume').onclick=()=>{homeDraft={genre:data.filter,season:data.season,time:data.time};switchTab('read')};
+}
+function startGenre(genre,season='すべて',time='すべて'){
+ const keys=filtered(genre,season,time);
+ if(!keys.length)return;
+ data.filter=genre;data.season=season;data.time=time;data.order=shuffled(keys);data.pos=0;data.started=true;
+ save();switchTab('read');
+}
