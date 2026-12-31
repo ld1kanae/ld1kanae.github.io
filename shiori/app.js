@@ -13,7 +13,7 @@ function icon(name){return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="no
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const all=cards.map(c=>c.key), find=k=>cards.find(c=>c.key===k)
 const key='shiori.v1'
-let data={pages:[],words:[],notes:{},order:all,pos:0,filter:'すべて',season:'すべて',time:'すべて',size:21,modern:true}
+let data={pages:[],words:[],notes:{},order:all,pos:0,filter:'すべて',season:'すべて',time:'すべて',tagFilter:null,size:21,modern:true}
 let error=false
 try{Object.assign(data,JSON.parse(localStorage.getItem(key))||{})}catch{error=true}
 function save(){try{localStorage.setItem(key,JSON.stringify(data));error=false}catch{error=true;warn()}}
@@ -40,12 +40,24 @@ function shuffled(keys){
 if(!Object.hasOwn(genres,data.filter))data.filter='すべて'
 if(!seasonOptions.includes(data.season))data.season='すべて'
 if(!timeOptions.includes(data.time))data.time='すべて'
-function filtered(genre=data.filter,season=data.season,time=data.time){return cards.filter(c=>matchesScene(c,genre,season,time)).map(c=>c.key)}
+function matchesCardTag(c,t){return !t||(t.kind==='author'?c.author===t.value:t.kind==='work'&&String(c.id)===String(t.value))}
+if(data.tagFilter&&!cards.some(c=>matchesCardTag(c,data.tagFilter)))data.tagFilter=null;
+function filtered(genre=data.filter,season=data.season,time=data.time,tag=data.tagFilter){return cards.filter(c=>matchesScene(c,genre,season,time)&&matchesCardTag(c,tag)).map(c=>c.key)}
+function tagFilterName(){const t=data.tagFilter;return !t?'':t.kind==='author'?t.value:(cards.find(c=>String(c.id)===String(t.value))?.title||'')}
+function openCardTag(c,kind,value){
+ let genre='すべて',season='すべて',time='すべて',tag=null;
+ if(kind==='genre')genre=value;else if(kind==='season')season=value;else if(kind==='time')time=value;else tag={kind,value};
+ const keys=filtered(genre,season,time,tag);if(!keys.length)return;
+ readingOrigin=null;
+ data.filter=genre;data.season=season;data.time=time;data.tagFilter=tag;
+ data.order=keys;data.pos=Math.max(0,keys.indexOf(c.key));data.started=true;
+ save();modal.close();switchTab('read');
+}
 const available=new Set(filtered())
 if(!Array.isArray(data.order))data.order=[]
 if(data.order.length!==available.size||new Set(data.order).size!==data.order.length||!data.order.every(k=>available.has(k))){
  const last=data.order[data.pos]
- data.order=shuffled(filtered());data.pos=Math.max(0,data.order.indexOf(last))
+ data.order=data.tagFilter?filtered():shuffled(filtered());data.pos=Math.max(0,data.order.indexOf(last))
 }
 data.pos=Math.max(0,Math.min(Number.isInteger(data.pos)?data.pos:0,Math.max(0,data.order.length-1)))
 if(data.started===undefined)data.started=!!(data.pos||data.filter!=='すべて'||data.pages.length||data.words.length)
@@ -193,11 +205,12 @@ $('#close').onclick=()=>modal.close()
 modal.onclick=e=>{if(e.clientY<modal.getBoundingClientRect().top)modal.close()}
 function cardTagHTML(c){
  const [seasons,times]=sceneTags[c.key]||[[],[]];
- const tags=[...new Set([label(c.tag),...seasons,...times])];
- return '<div class="detail-tags"><ul aria-label="タグ">'+tags.map(t=>'<li>'+icon('tag')+'<span>'+esc(t)+'</span></li>').join('')+'</ul></div>';
+ const tags=[['author',c.author,c.author],['work',c.id,c.title],['genre',c.tag,label(c.tag)],...seasons.map(t=>['season',t,t]),...times.map(t=>['time',t,t])];
+ return '<div class="detail-tags"><ul aria-label="タグ">'+tags.map(([kind,value,t])=>'<li><button type="button" data-tag-kind="'+esc(kind)+'" data-tag-value="'+esc(value)+'" aria-label="'+esc(t)+'の一節を表示">'+icon('tag')+'<span>'+esc(t)+'</span></button></li>').join('')+'</ul></div>';
 }
 function memo(c){
  sheet(c.title,`${cardTagHTML(c)}<small>読みどころ「${label(c.tag)}」</small><p>${c.note}</p><h3><label for="mine">自分のメモ・例文</label></h3><textarea id="mine" rows="4" placeholder="メモを入力">${esc(data.notes[c.key]||'')}</textarea><div class="row"><small id="auto">端末に自動保存</small><a href="${c.card}" target="_blank" rel="noopener">青空文庫の図書カード${icon('link')}</a></div>`)
+ section.querySelectorAll('[data-tag-kind]').forEach(b=>b.onclick=()=>openCardTag(c,b.dataset.tagKind,b.dataset.tagValue))
  $('#mine').oninput=e=>{data.notes[c.key]=e.target.value;save();$('#auto').textContent=error?'保存できません':'保存しました'}
 }
 
@@ -333,7 +346,7 @@ $('#back').onclick=goBack
 $('#collection').innerHTML=icon('saved')
 $('#collection').onclick=()=>switchTab('saved')
 $('#settings').onclick=()=>{
- sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><label class="row kana">現代仮名遣い<input type="checkbox" id="kana" ${data.modern?'checked':''}></label><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームで分類を選ぶと、その分類の一節をランダムな順番で表示します。「季節」「時間」は別画面で選択します。季節・時間のどちらも四つの選択肢から選べます。「続きから」で前回の条件と位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より${new Set(cards.map(c=>c.id)).size}作品・${cards.length}節を抜粋。ルビ・注記を省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
+ sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><label class="row kana">現代仮名遣い<input type="checkbox" id="kana" ${data.modern?'checked':''}></label><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームで分類を選ぶと、その分類の一節をランダムな順番で表示します。「季節」「時間」は別画面で選択します。季節・時間のどちらも四つの選択肢から選べます。「続きから」で前回の条件と位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。作家名・作品名・分類・季節・時間のタグをタップすると、そのタグが付いた一節だけを順番に読めます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より${new Set(cards.map(c=>c.id)).size}作品・${cards.length}節を抜粋。ルビ・注記を省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
  $('#kana').onchange=e=>{data.modern=e.target.checked;save();render()}
  section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(b.dataset.mode){setTheme(b.dataset.mode);modal.close();return}data.size=[17,21,25][i];save();render();modal.close()})
 }
