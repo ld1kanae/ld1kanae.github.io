@@ -309,7 +309,7 @@ function render(turn=false){
  $('#back').hidden=tab==='home'
  $('#collection').hidden=tab!=='home'
  $('#writing').hidden=tab!=='read'&&!focusCard
- ;({home,read,saved})[tab]()
+ ;({home,read,saved,scene:sceneMenu})[tab]()
  const next=$('article')?.dataset.genre
  wash(next)
  if(art&&next){
@@ -323,11 +323,11 @@ function render(turn=false){
  layout();window.scrollTo(0,0)
 }
 $('#back').innerHTML=icon('left')
-$('#back').onclick=()=>switchTab('home')
+$('#back').onclick=goBack
 $('#collection').innerHTML=icon('saved')
 $('#collection').onclick=()=>switchTab('saved')
 $('#settings').onclick=()=>{
- sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><label class="row kana">現代仮名遣い<input type="checkbox" id="kana" ${data.modern?'checked':''}></label><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームで分類・季節・時間を組み合わせ、「読む」を押すと、すべての条件に合う一節をランダムな順番で表示します。「すべて」の項目は絞り込みません。「続きから」で前回の条件と位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より${new Set(cards.map(c=>c.id)).size}作品・${cards.length}節を抜粋。ルビ・注記を省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
+ sheet('表示と設定',`<h3>本文の文字サイズ</h3><div class="tabs">${[17,21,25].map((n,i)=>'<button class="'+(n===data.size?'active':'')+'">'+['小','中','大'][i]+'</button>').join('')}</div><label class="row kana">現代仮名遣い<input type="checkbox" id="kana" ${data.modern?'checked':''}></label><h3>配色</h3><div class="tabs modes">${['auto','day','night'].map((m,i)=>'<button data-mode="'+m+'" class="'+(choice===m?'active':'')+'">'+['端末に合わせる','ライト','ダーク'][i]+'</button>').join('')}</div><h3>使い方</h3><p>ホームで分類を選ぶと、その分類の一節をランダムな順番で表示します。「季節」「時間」は別画面で選択します。選択画面の下で分類や別の条件も指定できます。「続きから」で前回の条件と位置に戻れます。</p><p>左右のスワイプか画面の左右端のタップで一節をめくります。右上の★で一節を保存、作品名で全文を開きます。</p><p>本文を長押しして範囲を選び、画面下の「★ お気に入り」で語句を保存します。本文をタップすると読みどころとメモが開きます。ホームの★から保存一覧を開けます。</p><p>保存先はこのブラウザ内です。サイトデータを削除すると記録も消えます。</p><small>青空文庫より${new Set(cards.map(c=>c.id)).size}作品・${cards.length}節を抜粋。ルビ・注記を省略。解説は本アプリ独自の読みです。各作品の底本・入力者等は本文をタップして開く図書カードから確認できます。</small>`)
  $('#kana').onchange=e=>{data.modern=e.target.checked;save();render()}
  section.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(b.dataset.mode){setTheme(b.dataset.mode);modal.close();return}data.size=[17,21,25][i];save();render();modal.close()})
 }
@@ -344,7 +344,7 @@ document.addEventListener('click',()=>{resetExit();armBack()},{capture:true})
 addEventListener('popstate',e=>{
  if(e.state?.shioriGuard)return
  if(modal.open){modal.close();resetExit();armBack();return}
- if(tab!=='home'){switchTab('home');resetExit();armBack();return}
+ if(tab!=='home'){goBack();resetExit();armBack();return}
  if(exitAt&&Date.now()-exitAt<2000){resetExit();history.back();return}
  exitAt=Date.now()
  armBack()
