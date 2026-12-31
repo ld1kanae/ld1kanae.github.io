@@ -1,6 +1,6 @@
 @font-face{font-family:"Noto Serif JP";font-style:normal;font-weight:400;font-display:swap;src:url("https://fonts.gstatic.com/s/notoserifjp/v34/xn71YHs72GKoTvER4Gn3b5eMRtWGkp6o7MjQ2bwxOubA.ttf") format("truetype")}
 *{box-sizing:border-box}
-:root{--ink:#213e3c;--teal:#215751;--line:#e3e3d9;--dim:#65736d;--red:#af492e;--paper:#fffef9;--serif:"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP","Noto Serif JP",serif;--size:21px}
+:root{--favorite-color:#b57112;--ink:#213e3c;--teal:#215751;--line:#e3e3d9;--dim:#65736d;--red:#af492e;--paper:#fffef9;--serif:"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP","Noto Serif JP",serif;--size:21px}
 body{margin:0;background:#f7f5ef;color:var(--ink);font:15px/1.6 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 button,a,select,input,textarea{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 button,select{cursor:pointer;background:none;border:none;min-height:44px;padding:6px 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:550;touch-action:manipulation}
@@ -52,7 +52,7 @@ textarea,input{width:100%;padding:12px;border:1px solid #ccd4cd;border-radius:13
 #writing{margin-left:auto;padding:4px 13px;font-size:13px}
 #theme svg{width:23px;height:23px}
 @media(min-width:640px){}
-[data-theme=night]{color-scheme:dark;--ink:#e2e8f4;--teal:#a3d7db;--line:#30425e;--dim:#afbdd4;--red:#f6cb89;--paper:#15243c}
+[data-theme=night]{--favorite-color:#ffcf72;color-scheme:dark;--ink:#e2e8f4;--teal:#a3d7db;--line:#30425e;--dim:#afbdd4;--red:#f6cb89;--paper:#15243c}
 [data-theme=night] body{background:radial-gradient(ellipse at 50% 30%,#16263f 0,#0c172c 55%,#080f21 100%) fixed}
 
 [data-theme=night] .quote{color:#ebedf5}
@@ -102,10 +102,10 @@ main[data-view=read] .quote>div{cursor:text}
 body:has(main[data-view=read]){padding-bottom:calc(var(--bottom) + env(safe-area-inset-bottom))}
 main:not([data-view=read]) .art{mask-image:linear-gradient(to right,transparent,#000 12% 88%,transparent)}
 #selectionStar[hidden]{display:none}
-#selectionStar{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));bottom:auto;left:50%;transform:translateX(-50%);background:var(--teal);color:var(--paper);white-space:nowrap;border-radius:28px;padding:12px 24px;gap:10px;font-size:16px;user-select:none}
-#selectionStar svg{fill:currentColor}
-.save[aria-pressed=true]{color:#b57112}
-[data-theme=night] .save[aria-pressed=true]{color:#ffcf72}
+#selectionStar{position:fixed;z-index:5;top:calc(var(--top) + 5px + env(safe-area-inset-top));bottom:auto;left:50%;transform:translateX(-50%);background:var(--paper);color:var(--ink);white-space:nowrap;border:1px solid var(--favorite-color);border-radius:6px;min-height:34px;padding:4px 10px;gap:5px;font:500 13px/1.4 var(--serif);user-select:none}
+#selectionStar svg{width:16px;height:16px;fill:var(--favorite-color);color:var(--favorite-color)}
+#selectionStar:focus-visible{outline:2px solid var(--favorite-color);outline-offset:2px}
+.save[aria-pressed=true]{color:var(--favorite-color)}
 .quote ::selection{background:#efc77080}
 body:has(main[data-view=read]){padding-bottom:0}
 main[data-view=read] article{min-height:calc(100dvh - var(--top) - env(safe-area-inset-top))}
