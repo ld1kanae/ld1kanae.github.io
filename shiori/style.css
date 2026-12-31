@@ -126,3 +126,10 @@ html[data-theme=night]{background:black}
 /* The season/time choice page mirrors the original vertical menu. */
 main[data-view=scene]{display:flex;align-items:center;flex-direction:column;text-align:center;padding-top:clamp(8px,7svh,90px);padding-bottom:24px;font-family:var(--serif)}
 main[data-view=home] #resume{font-family:var(--serif)}
+
+/* Home only: keep the original vertical menu, without the visible app title.
+   Center the menu and resume action in the usable viewport, with safe bottom space. */
+main[data-view=home]{min-height:calc(100svh - var(--top) - env(safe-area-inset-top) - env(safe-area-inset-bottom));justify-content:center;padding-block:12px 24px}
+main[data-view=home]>h1{display:none}
+main[data-view=home] .genre{min-height:clamp(44px,6svh,60px)}
+main[data-view=home] #resume{margin-top:clamp(8px,2svh,22px);flex:none}
