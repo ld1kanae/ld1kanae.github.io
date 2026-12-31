@@ -5,10 +5,10 @@ export function installNavigation(win,{initialWork=null,onHome,onWork,onExitProm
   const valid=state=>state?.[key]===version&&['boundary','home','reader'].includes(state.screen);
   const urlFor=work=>{const url=new URL(win.location.href);url.searchParams.delete('work');if(work!==null)url.searchParams.set('work',work);return url;};
   const entry=(screen,work=null)=>({[key]:version,screen,work});
-  let current,exitTimer=null;
+  let current,exitTimer=null,leaving=false;
   const clear=()=>{win.clearTimeout(exitTimer);exitTimer=null;};
   const write=(method,state)=>{win.history[method](state,'',urlFor(state.work));current=state;};
-  function rearm(){clear();if(current.screen==='boundary')write('pushState',entry('home'));}
+  function rearm(){clear();leaving=false;if(current.screen==='boundary')write('pushState',entry('home'));}
   const saved=win.history.state;
   if(valid(saved)&&saved.screen!=='boundary'&&saved.work===initialWork)current=saved;
   else{
@@ -17,6 +17,9 @@ export function installNavigation(win,{initialWork=null,onHome,onWork,onExitProm
     if(initialWork!==null)write('pushState',entry('reader',initialWork));
   }
   function pop(event){
+    // Older app versions may have left several same-document entries below
+    // this launch. Once exit is confirmed, pass through those as well.
+    if(leaving||(current.screen==='boundary'&&exitTimer!==null)){clear();leaving=true;win.history.back();return;}
     const next=event.state;if(!valid(next))return;
     clear();
     // Older browsers may traverse history rather than cancel a modal dialog.

@@ -8,7 +8,7 @@ test('manifest, touch icon and cached shell use the same paths',async()=>{
   const html=(await get('index.html')).toString(),sw=(await get('sw.js')).toString();
   for(const path of ['manifest.webmanifest','icons/icon-180.png']){assert(html.includes('./'+path));assert(sw.includes('./'+path));}
   for(const path of ['icons/icon-192.png','icons/icon-512.png'])assert(sw.includes('./'+path));
-  assert(html.includes('20270101-back-navigation'));assert(sw.includes('20270101-back-navigation'));
+  assert(html.includes('20270101-back-navigation-2'));assert(sw.includes('20270101-back-navigation-2'));
 });
 
 

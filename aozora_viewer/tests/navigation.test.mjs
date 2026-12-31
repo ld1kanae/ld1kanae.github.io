@@ -7,7 +7,7 @@ function browser(url='https://reader.example/aozora_viewer/',{external=true}={})
   stack.push({state:null,url});let index=stack.length-1,timerId=0,left=0;
   const win={location:new URL(url),document:{visibilityState:'visible',addEventListener:(name,fn)=>events.set(name,fn)},
     addEventListener:(name,fn)=>events.set(name,fn),setTimeout:fn=>{timers.set(++timerId,fn);return timerId;},clearTimeout:id=>timers.delete(id)};
-  function move(i){if(i<0){left++;return;}if(i>=stack.length)return;index=i;win.location=new URL(stack[i].url);events.get('popstate')?.({state:stack[i].state});if(!win.location.href.startsWith('https://reader.example/'))left++;}
+  function move(i){if(i<0){left++;return;}if(i>=stack.length)return;index=i;win.location=new URL(stack[i].url);if(!win.location.href.startsWith('https://reader.example/')){left++;return;}events.get('popstate')?.({state:stack[i].state});}
   win.history={get state(){return stack[index].state;},get length(){return stack.length;},
     pushState(state,_,url){stack.splice(index+1);stack.push({state,url:String(url)});index++;win.location=new URL(url);},
     replaceState(state,_,url){stack[index]={state,url:String(url)};win.location=new URL(url);},back:()=>move(index-1),forward:()=>move(index+1)};
@@ -47,4 +47,8 @@ test('opening a work after an exit prompt restores the guard and preserves other
 test('Back dismisses a dialog first on browsers without native modal Back handling',()=>{
   const b=browser(),a=app(b);a.nav.open(624);a.overlay=true;b.win.history.back();assert.equal(a.calls.at(-1),'close dialog');assert.equal(b.win.location.search,'?work=624');
   b.win.history.back();assert.equal(a.calls.at(-1),'home');a.overlay=true;b.win.history.back();assert.equal(a.calls.at(-1),'close dialog');assert.equal(b.win.history.state.screen,'home');
+});
+test('confirmed exit passes through history left by older app versions',()=>{
+  const b=browser();b.win.history.pushState({},'','https://reader.example/aozora_viewer/?work=1');b.win.history.pushState({},'','https://reader.example/aozora_viewer/?work=624');
+  const a=app(b,624);b.win.history.back();assert.equal(a.calls.at(-1),'home');b.win.history.back();assert.equal(a.calls.at(-1),'exit prompt');b.win.history.back();assert.equal(b.left,1);
 });

@@ -1,4 +1,4 @@
-const CACHE='aozora-viewer-shell-20270101-back-navigation';
+const CACHE='aozora-viewer-shell-20270101-back-navigation-2';
 const FILES=['./','./index.html','./manifest.webmanifest','./icons/icon-180.png','./icons/icon-192.png','./icons/icon-512.png','./style.css','./app.js','./navigation.js','./ranking.js','./synopses.js','./synopses-101.js','./synopses-151.js','./synopses-201.js','./synopses-251.js','./synopses-301.js','./synopses-351.js','./synopses-401.js','./synopses-446.js','./search-history.js','./book-preview.js','./book-order.js','./engine.js','./rules.js','./ruby-rules.js','./gaiji.js','./cache.js','./user-data.js','./firebase-config.js','./firebase-sync.js','./email-auth.js','./sync-model.js','./reader-points.js','./viewport.js','./worker.js','./transform.js','./auto-ruby.js','./reading-hints.js','./joyo.js','./vendor/kuromoji.js','./catalog.json.gz'];
 const base=new URL('./',self.location);
 const shellPaths=new Set(FILES.map(file=>new URL(file,base).pathname));
