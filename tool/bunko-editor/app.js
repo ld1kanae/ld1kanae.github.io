@@ -524,7 +524,7 @@ function drawProgress(){
   row.title=d.name+'　'+state.chars+'/'+state.goal+'字 '+label+' '+percent
   row.setAttribute('aria-label',row.title+' 進捗を編集')
   row.append(el('span',d.name,'chapterName'),el('span',label,'chapterStage'),
-   el('span',state.chars.toLocaleString()+'字','chapterCount'),el('span',percent,'chapterPercent'),track)
+   el('span',percent,'chapterPercent'),track)
   rows.append(row)
  }
  const heading=el('div','','row')
