@@ -16,6 +16,7 @@ const uid=()=>crypto.randomUUID()
 const draft=$('inputArea'),desk=$('desk'),modal=$('modal'),content=$('content')
 const kinds={story:'本文',ref:'資料',memo:'メモ',plot:'プロット'}
 const icons={
+ pin:'M15 3l6 6-3 1-4 5-1 5-9-9 5-1 5-4zM8.5 15.5 3 21',
  menu:'M3 6h18M3 12h18M3 18h18',left:'m15 5-7 7 7 7',plus:'M12 4v16M4 12h16',
  undo:'M9 4 3 10l6 6M3 10h11q7 0 7 9',redo:'m15 4 6 6-6 6m6-6H10q-7 0-7 9',
  book:'M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15',
@@ -158,7 +159,7 @@ function choices(title,actions){
  content.append(stack)
 }
 function ask(title,value,fn){
- dialog(title,'<form class="stack"><input required maxlength="180" aria-label="名前"><button class="primary">決定</button></form>')
+ dialog(title,'<form class="stack nameForm"><input required maxlength="180" aria-label="名前"><button class="primary">決定</button></form>')
  const input=content.querySelector('input');input.value=value;input.focus();input.select()
  content.querySelector('form').onsubmit=e=>{e.preventDefault();if(input.value.trim()){modal.close();fn(input.value.trim())}}
 }
@@ -392,6 +393,27 @@ function editCover(b){
   b.cover=pick.value;save(b);shelf()
  }
 }
+function changePin(b){
+ if(!books.includes(b)||book||b.trashed)return
+ if(b.pinned===true)delete b.pinned
+ else b.pinned=true
+ save(b);shelf()
+}
+function renderPinned(){
+ const host=$('pinnedProgress'),grid=$('pinnedBooks')
+ const pinned=books.filter(b=>!b.trashed&&b.pinned===true)
+ host.hidden=!pinned.length
+ const expanded=new Set([...grid.querySelectorAll('details[open]')].map(node=>node.dataset.book))
+ grid.replaceChildren()
+ for(const b of pinned){
+  const card=el('section','','pinCard')
+  card.style.setProperty('--cloth',coverOf(b))
+  drawProgress(b,card)
+  const detail=card.querySelector('details')
+  detail.open=expanded.has(b.id)||!plannedCount(b)||plannedCount(b)<story(b).length
+  grid.append(card)
+ }
+}
 function renderVolumes(s,trash){
  let total=0,complete=0,pages=0
  for(const b of [...books].sort((a,b)=>b.at-a.at)){
@@ -410,8 +432,12 @@ function renderVolumes(s,trash){
   face.style.setProperty('--cloth',ink);face.style.setProperty('--foil',luminance>.18?'#10171c':'#fff')
   face.title=b.name;face.append(el('span',b.name,Array.from(b.name).length>7?'long':''))
   if(finished)face.classList.add('finished')
+  if(b.pinned===true){
+   const pin=el('span','','pinMark');pin.innerHTML=icon('pin');face.append(pin)
+   face.setAttribute('aria-label',b.name+'（ピン留め中）')
+  }
   const more=btn('⋯',()=>choices(b.name+'　'+chapters.length+'話・'+chars.toLocaleString()+'字　'+new Date(b.at).toLocaleDateString('ja-JP')+' 更新',[
-   ['表紙の色',()=>editCover(b)],['一冊を読む',()=>{enter(b);read(b,null,mark)}],
+   ['表紙の色',()=>editCover(b)],[b.pinned===true?'ピン留めを解除':'ホームに進捗をピン留め',()=>changePin(b)],['一冊を読む',()=>{enter(b);read(b,null,mark)}],
    ['執筆する',()=>enter(b)],['削除',()=>confirmDelete(b)]
   ]),'volumeMenu')
   slot.style.setProperty('--foil',face.style.getPropertyValue('--foil'))
@@ -422,6 +448,7 @@ function renderVolumes(s,trash){
  add.setAttribute('aria-label','本を作る');s.append(add)
  $('bookTotals').replaceChildren(metrics([['作品',total],['完成作品',complete],['総ページ数',pages.toLocaleString()]]))
  $('bookTotals').querySelector('div:last-child > small').append(el('span','（400字換算）'))
+ renderPinned()
  const area=$('homeJournal')
  if(!area.firstChild)area.append($('journal').querySelector('.diary').cloneNode(true))
  journal(books,area)
@@ -504,35 +531,41 @@ function editPlan(selected){
  }
  show();modal.scrollTop=0
 }
-function drawProgress(){
- if(!book)return
- const host=$('chapterProgress'),rows=el('div','','chapterRows'),docs=story(book)
+function drawProgress(b=book,host=$('chapterProgress')){
+ if(!b)return
+ const home=host.classList.contains('pinCard')
+ const rows=el('div','','chapterRows'),docs=story(b)
  const offset=host.querySelector('.chapterRows')?.scrollTop||0
  let chars=0,done=0,checked=0,sum=0
  const overall=el('div','','overall'),segments=[]
  for(const d of docs){
-  const state=chapterState(d),{ratio,passes}=state
+  const state=chapterState(d,b),{ratio,passes}=state
   chars+=state.chars;sum+=ratio
   if(ratio===1)done++
   if(passes)checked++
-  const row=btn('',()=>editPlan(d),'chapterRow'),track=el('span','','track'),fill=el('span')
+  const row=btn('',()=>home?enter(b,d):editPlan(d),'chapterRow'),track=el('span','','track'),fill=el('span')
   fill.style.width=ratio*100+'%'
   fill.style.background=['var(--writing)','#89ad78','#d1b654','#d18a55','#be6663'][Math.min(passes,4)]
   track.append(fill);segments.push([ratio,fill.style.background])
   const percent=Math.floor(ratio*100)+'%'
   const label=[d.done===true?'完':'',revisionLabel(passes)].filter(Boolean).join(' ')
   row.title=d.name+'　'+state.chars+'/'+state.goal+'字 '+label+' '+percent
-  row.setAttribute('aria-label',row.title+' 進捗を編集')
+  row.setAttribute('aria-label',row.title+(home?' を開く':' 進捗を編集'))
   row.append(el('span',d.name,'chapterName'),el('span',label,'chapterStage'),
    el('span',percent,'chapterPercent'),track)
   rows.append(row)
  }
  const heading=el('div','','row')
- const planned=plannedCount(book),valid=planned>=docs.length&&planned!==null
- const planButton=btn('進捗設定',()=>editPlan(),'planButton')
- planButton.innerHTML=icon('settings')+'設定'
- planButton.setAttribute('aria-label','進捗設定')
- heading.append(el('b','執筆進捗'))
+ const planned=plannedCount(b),valid=planned>=docs.length&&planned!==null
+ const action=btn('',()=>home?changePin(b):editPlan(),home?'unpin':'planButton')
+ action.innerHTML=home?icon('pin'):icon('settings')+'設定'
+ action.title=home?b.name+' のピン留めを解除':'進捗設定'
+ action.setAttribute('aria-label',action.title)
+ if(home){
+  const title=btn(b.name,()=>enter(b),'pinnedName')
+  title.title=b.name
+  heading.append(title)
+ }else heading.append(el('b','執筆進捗'))
  if(valid){
   heading.append(el('strong',(done===planned?100:Math.min(99,Math.floor(sum/planned*100)))+'%'))
   for(const [ratio,color] of segments){
@@ -543,9 +576,17 @@ function drawProgress(){
    overall.append(segment)
   }
  }else overall.hidden=true
- heading.append(el('i'),planButton)
+ if(!home)heading.append(el('i'))
+ heading.append(action)
  const proof=valid?(checked===planned?100:Math.min(99,Math.round(checked/planned*100)))+'%':'—'
  host.replaceChildren(heading,overall,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+(valid?planned:'—')],['推敲済み',proof]]),rows)
+ if(home){
+  const details=el('details')
+  details.dataset.book=b.id
+  details.append(el('summary','各話の進捗'),rows)
+  host.append(details)
+  if(!planned)heading.after(el('small','全話数は未設定です'))
+ }
  if(planned&&!valid)heading.after(el('small','作成済みの'+docs.length+'話以上に設定してください。'))
  rows.scrollTop=offset
 }
@@ -768,7 +809,7 @@ function editTitle(button,d){
     item.querySelector('.storyName').textContent=name
     item.nextElementSibling.title=name+' の操作'
    }else lists()
-   save();refresh(d);refreshPageTitle()
+   save();refresh(d);refreshPageTitle();drawProgress()
   }
   if(focus&&button.isConnected)button.focus({preventScroll:true})
  }
@@ -1310,6 +1351,7 @@ function fresh(raw){
  raw.docs.some(d=>typeof d.name!=='string'||typeof d.text!=='string'||!Object.hasOwn(kinds,d.kind)))throw Error('本の形式が違います')
  const b=makeBook(raw.name)
  if(Array.isArray(raw.writing))b.writing=raw.writing.slice()
+ if(raw.pinned===true)b.pinned=true
  if(raw.defaultGoal)b.defaultGoal=defaultGoal(raw)
  if(plannedCount(raw))b.plannedChapters=raw.plannedChapters
  if(validInk(raw.cover))b.cover=raw.cover
@@ -1346,7 +1388,7 @@ function bookContent(b){
  const docs=['story','ref','memo','plot'].map(kind=>b.docs.filter(d=>d.kind===kind).map(d=>({
   ...chapterFields(d),name:d.name,text:d.text.replace(/\r\n?/g,'\n')
  })))
- return JSON.stringify({name:b.name,cover:b.cover,defaultGoal:defaultGoal(b),plannedChapters:plannedCount(b)??undefined,docs,trashed:!!b.trashed})
+ return JSON.stringify({name:b.name,cover:b.cover,pinned:b.pinned===true||undefined,defaultGoal:defaultGoal(b),plannedChapters:plannedCount(b)??undefined,docs,trashed:!!b.trashed})
 }
 // A successful comparison or upload establishes the last known Drive content.
 function driveAlignedWith(b){return driveAligned.get(b.id)===bookContent(b)}
