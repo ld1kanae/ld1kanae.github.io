@@ -1,6 +1,6 @@
 import {keySample} from './key-samples.js?v=1'
 import {journal,record as recordWriting} from './journal.js?v=2'
-import * as fb from './firebase.js?v=2'
+import * as fb from './firebase.js?v=3'
 import * as drive from './drive.js?v=19'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
@@ -16,6 +16,7 @@ const uid=()=>crypto.randomUUID()
 const draft=$('inputArea'),desk=$('desk'),modal=$('modal'),content=$('content')
 const kinds={story:'本文',ref:'資料',memo:'メモ',plot:'プロット'}
 const icons={
+ refresh:'M20 10a8 8 0 0 0-13.7-3.6L3.5 9.2M3.5 4.4v4.8h4.8M4 14a8 8 0 0 0 13.7 3.6l2.8-2.8M20.5 19.6v-4.8h-4.8',
  bubble:'M21 11.5c0 4.6-4 8.2-9 8.2a10 10 0 0 1-3.8-.7L3 20.8l1.5-5A7.6 7.6 0 0 1 3 11.5c0-4.6 4-8.2 9-8.2s9 3.6 9 8.2ZM8 11.5h.1m3.9 0h.1m3.9 0h.1',
  dismiss:'M6 6l12 12M18 6 6 18',
  send:'M21.5 2.5 15 21l-4.7-7.3L3 9l18.5-6.5ZM10.3 13.7 21.5 2.5',
@@ -610,6 +611,7 @@ function stash(){
 function enter(b,target){
  guardBack()
  setMenu(false)
+ $('refreshResult').hidden=true
  $('home').hidden=true;desk.hidden=false;book=b
  select(target||b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
  status(b,savedLabel(b))
@@ -1714,7 +1716,7 @@ function driveSnapshot(remote,local){
  return b
 }
 async function checkDriveBooks(){
- if(!driveCheckRequested||driveChecking||!driveSafe())return
+ if(refreshReading||!driveCheckRequested||driveChecking||!driveSafe())return
  driveCheckRequested=false;driveChecking=true;syncState()
  try{
   const groups=await drive.snapshots()
@@ -1806,6 +1808,61 @@ function driveStatus(value,error){
  if(line)line.textContent=value||'端末に保存'
 }
 let firebaseState='',manualSyncRequested=false
+// A deliberate refresh also checks cloud copies when the local revision is marked sent.
+let refreshing=false,refreshReading=false,refreshNotice
+async function refreshCloud(){
+ if(refreshing||!book)return
+ if(composing||saving)return toast('入力の確定・保存後にもう一度押してください')
+ if(navigator.onLine===false)return toast('オフラインです。接続後にもう一度同期してください')
+ const current=book,button=$('refreshCloud'),line=$('refreshResult')
+ const info=text=>{line.textContent=text;line.hidden=false}
+ clearTimeout(refreshNotice)
+ refreshing=true;refreshReading=true
+ button.disabled=true;button.setAttribute('aria-busy','true')
+ info(dirty()?'端末に保存中…':'同期先を確認中…')
+ let fbError=false
+ try{
+  if(dirty()&&!await manualSave())return info('端末に保存できなかったため同期を中止しました')
+  if(failures.size)return info('端末の保存エラーを確認してください')
+  if(!drive.driveReady()&&drive.autoEnabled()){
+   info('Google Driveに再接続中…')
+   try{await drive.prepare();await drive.login(drive.clientID(),info)}
+   catch{info('Google Driveの再接続が必要です')}
+  }
+  if(!fb.account()&&!drive.driveReady()){
+   info('Firebase・Google Drive 未接続')
+   configDialog()
+   return
+  }
+  info('Firebase・Google Drive 同期中…')
+  if(fb.connected()){
+   try{await fb.refresh()}catch{fbError=true}
+  }else if(fb.retryable())fb.retry()
+  refreshReading=false
+  if(drive.driveReady()){
+   declinedDrive.delete(current.id)
+   requestDriveCheck()
+  }
+  const until=Date.now()+30000
+  while(Date.now()<until&&(pending||fb.busy()||driveChecking||
+    (driveCheckRequested&&driveSafe())||firebaseState==='接続中')){
+   await new Promise(resolve=>setTimeout(resolve,120))
+  }
+  const f=fbError||firebaseState.startsWith('同期失敗')?'失敗':!fb.account()?'未接続':
+   !fb.connected()?firebaseState||'接続待ち':fb.busy()?'同期中':books.every(fb.saved)?'同期済み':'未同期'
+  const d=!drive.driveReady()?'未接続':driveChecking?'同期中':driveCheckRequested?'同期待ち':
+   driveState.includes('失敗')?'失敗':books.every(driveAlignedWith)?'同期済み':'未同期'
+  const result='Firebase '+f+' ／ Drive '+d+(dirty()?'（未保存の変更あり）':'')
+  info(result)
+  if(!modal.open)toast(result)
+ }catch(e){info('同期を完了できませんでした');report(e)}
+ finally{
+  refreshReading=false;kickDriveCheck()
+  refreshNotice=setTimeout(()=>{line.hidden=true},6000)
+  refreshing=false;button.disabled=false;button.setAttribute('aria-busy','false')
+  if(book!==current)line.hidden=true
+ }
+}
 function syncNow(){
  if(saving||pending||failures.size)return toast('保存状態を確認してから同期してください')
  const fbRetry=fb.retryable()&&!fb.busy()&&!manualSyncRequested&&(!books.every(fb.saved)||firebaseState.startsWith('同期失敗'))
@@ -2104,7 +2161,7 @@ function sendDialog(){
 const actions={
  journal:()=>journal(books),
  new:()=>ask('新しい本のタイトル','',name=>{const b=makeBook(name);books.push(b);save(b);enter(b)}),
- save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,syncNow,draftMode:toggleDraftMode,
+ save:manualSave,home:shelf,cancel:()=>modal.close(),cloud:configDialog,syncNow,refreshCloud,draftMode:toggleDraftMode,
  suggest:openSuggestions,find:openFind,findClose:()=>closeFind(true),findPrev:()=>stepFind(-1),findNext:()=>stepFind(1),replaceOne:()=>replaceFound(),replaceAll:()=>replaceFound(true),
  code:()=>{if(doc&&doc.kind!=='story')setCode(!$('workspace').classList.contains('code-open'))},
  menu:()=>setMenu(!desk.classList.contains('open')),
