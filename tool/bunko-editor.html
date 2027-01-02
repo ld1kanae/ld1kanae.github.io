@@ -82,7 +82,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=41">
+<link rel="stylesheet" href="bunko-editor/style.css?v=42">
 </head>
 <body>
 <section id="home">
@@ -111,7 +111,11 @@
 <div id="shade" data-act="menu"></div>
 <aside id="drawer">
 <div class="row drawerActions"><i></i><button data-act="backup">書き出し</button><button data-act="home" data-icon="left">本棚へ</button></div>
+<div class="bookHeading">
 <button id="bookName" data-act="renameBook"></button>
+<button id="refreshCloud" data-act="refreshCloud" data-icon="refresh" title="FirebaseとGoogle Driveを同期" aria-label="FirebaseとGoogle Driveを同期" aria-busy="false" aria-describedby="refreshResult"></button>
+</div>
+<small id="refreshResult" role="status" hidden></small>
 <section id="chapterProgress" aria-label="各話の進捗"></section>
 <button data-act="whole" data-icon="book" class="wide">一冊まとめてプレビュー</button>
 <div id="lists"></div>
@@ -239,5 +243,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=73"></script>
+<script type="module" src="bunko-editor/app.js?v=74"></script>
 </body></html>
