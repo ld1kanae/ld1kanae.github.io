@@ -406,7 +406,6 @@ function renderPinned(){
  grid.replaceChildren()
  for(const b of pinned){
   const card=el('section','','pinCard')
-  card.style.setProperty('--cloth',coverOf(b))
   drawProgress(b,card)
   grid.append(card)
  }
@@ -548,7 +547,12 @@ function drawProgress(b=book,host=$('chapterProgress')){
   const label=[d.done===true?'完':'',revisionLabel(passes)].filter(Boolean).join(' ')
   row.title=d.name+'　'+state.chars+'/'+state.goal+'字 '+label+' '+percent
   row.setAttribute('aria-label',row.title+(home?' を開く':' 進捗を編集'))
-  row.append(el('span',d.name,'chapterName'),el('span',label,'chapterStage'),
+  const stage=el('span',home?'':label,'chapterStage')
+  if(home){
+   if(d.done===true)stage.append(el('span','完','doneStage'))
+   if(passes)stage.append(el('span',revisionLabel(passes),'proofStage'))
+  }
+  row.append(el('span',d.name,'chapterName'),stage,
    el('span',percent,'chapterPercent'),track)
   rows.append(row)
  }
@@ -559,7 +563,8 @@ function drawProgress(b=book,host=$('chapterProgress')){
  action.title=home?b.name+' のピン留めを解除':'進捗設定'
  action.setAttribute('aria-label',action.title)
  if(home){
-  const title=btn(b.name,()=>enter(b),'pinnedName')
+  const title=btn('',()=>enter(b),'pinnedName')
+  title.append('「',el('span',b.name),'」')
   title.title=b.name
   heading.append(title)
  }else heading.append(el('b','執筆進捗'))
@@ -578,6 +583,10 @@ function drawProgress(b=book,host=$('chapterProgress')){
  const proof=valid?(checked===planned?100:Math.min(99,Math.round(checked/planned*100)))+'%':'—'
  host.replaceChildren(heading,overall,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+(valid?planned:'—')],['推敲済み',proof]]),rows)
  if(home){
+  const details=el('details')
+  details.open=true
+  details.append(el('summary','各話の進捗'),rows)
+  host.append(details)
   rows.setAttribute('aria-label','各話の進捗')
   rows.setAttribute('role','group')
   if(!planned)heading.after(el('small','全話数は未設定です'))
@@ -779,9 +788,13 @@ function cancelTitleClick(){
  clearTimeout(titleTimer);pendingTitle=null
 }
 function setMenu(open){
- if(open)drawProgress()
  cancelTitleClick()
  desk.classList.toggle('open',open)
+ if(open&&book){
+  drawProgress()
+  const rows=$('chapterProgress').querySelector('.chapterRows')
+  rows.scrollTop=rows.scrollHeight
+ }
  $('menuToggle').setAttribute('aria-expanded',String(open))
 }
 function editTitle(button,d){
