@@ -625,6 +625,7 @@ function select(d){
  lists()
  draft.setSelectionRange(a,b);restoreDraftScroll(y,x)
  stats();out.scrollTop=out.scrollLeft=0
+ previewMode='latest';followPreview()
  setRoute()
  offerRecovery()
 }
@@ -652,19 +653,71 @@ function updateMaterial(){
 }
 // Adapted from bunko-formatter.html: preview only, until 変換 is pressed.
 const inp=draft,out=$('outputArea'),optionBar=$('optionBar')
-let plain='',previewTimer
+let plain='',previewTimer,previewDeadline
+// Vertical-rl starts at scrollLeft=0 on the right. Its newest column is negative.
+let previewMode='latest',renderedSource='',previewFrame=0
+function followPreview(){
+ cancelAnimationFrame(previewFrame)
+ previewFrame=requestAnimationFrame(()=>{
+  if(!isTate||previewMode==='manual'||doc?.kind!=='story'||!out.clientWidth||!plain)return
+  const source=inp.value
+  if(source!==renderedSource)return
+  const caret=inp.selectionDirection==='backward'?inp.selectionStart:inp.selectionEnd
+  if(previewMode==='latest'||caret===source.length){
+   out.scrollLeft=-out.scrollWidth
+   return
+  }
+  if(!caret){out.scrollLeft=0;return}
+  // Use the same paragraph joining, punctuation and indentation as the renderer.
+  let index=Math.min(plain.length,convert(source.slice(0,caret),book.opts).length)
+  const walker=document.createTreeWalker(out,NodeFilter.SHOW_TEXT,{
+   acceptNode:n=>n.parentElement.localName==='rt'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT
+  })
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+   if(index>node.length){index-=node.length;continue}
+   if(!node.length)continue
+   const range=document.createRange()
+   range.setStart(node,index)
+   range.collapse(true)
+   if(!range.getClientRects().length){
+    range.setStart(node,Math.max(0,index-1))
+    range.setEnd(node,Math.min(node.length,index+1))
+   }
+   const rect=range.getBoundingClientRect(),box=out.getBoundingClientRect()
+   if((rect.width||rect.height)&&(rect.left<box.left+12||rect.right>box.right-12)){
+    out.scrollLeft+=(rect.left+rect.right-box.left-box.right)/2
+   }
+   break
+  }
+ })
+}
+function followEditor(){
+ if(!isTate||innerWidth<=900||doc?.kind!=='story')return
+ previewMode='caret'
+ followPreview()
+}
+inp.addEventListener('pointerup',followEditor)
+inp.addEventListener('keyup',e=>{
+ if(/^(Arrow|Home|End|Page)/.test(e.key))followEditor()
+})
+for(const event of ['pointerdown','wheel','keydown']){
+ out.addEventListener(event,()=>{if(isTate)previewMode='manual'},{passive:true})
+}
+new ResizeObserver(followPreview).observe(out)
+document.fonts?.addEventListener('loadingdone',followPreview)
 function triggerConvert(){
- clearTimeout(previewTimer)
+ clearTimeout(previewTimer);clearTimeout(previewDeadline);previewDeadline=null
  if(doc&&doc.kind!=='story')updateMaterial()
  if(!doc||doc.kind!=='story'||innerWidth<=900||!inp.value.trim()){
   out.innerHTML='<span class="placeholder-text">変換結果がここに表示されます</span>'
   plain='';$('pageCount').textContent='';return
  }
- plain=convert(inp.value,book.opts)
+ renderedSource=inp.value
+ plain=convert(renderedSource,book.opts)
  const x=out.scrollLeft,y=out.scrollTop
  out.replaceChildren()
  rubyRenderer(book.dict,true)(out,plain)
- out.scrollLeft=x;out.scrollTop=y
+ out.scrollLeft=x;out.scrollTop=y;followPreview()
  const chars=size(plain)
  $('pageCount').textContent=chars.toLocaleString()+'字／原稿用紙 '+Math.ceil(chars/400)+'枚'
 }
@@ -750,6 +803,7 @@ function applyWritingMode() {
 }
 document.getElementById('tateBtn').addEventListener('click', () => {
   isTate = !isTate;
+  if(isTate){previewMode="latest";followPreview()}
   applyWritingMode();
 });
 applyWritingMode();
@@ -933,7 +987,12 @@ function record(state){
 function changed(){
  working=draft.value;backupDraft();stats();refresh(doc);status(book,savedLabel(book));updateFind()
  if(!dirty())queueMicrotask(drain)
- clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,300)
+ if(isTate&&innerWidth>900&&doc?.kind==='story'){
+  previewMode='caret'
+  // Keep updating during uninterrupted typing as well as after a pause.
+  previewDeadline??=setTimeout(triggerConvert,450)
+ }
+ clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,150)
 }
 function travel(key){
  if(composing||!history[key].length)return
@@ -1203,6 +1262,7 @@ function showFind(index,focus=false){
  if(focus)draft.focus({preventScroll:true})
  draft.setSelectionRange(start,end)
  scrollToFind(start,end)
+ followEditor()
  paintFind()
 }
 for(const button of document.querySelectorAll('[data-act="suggest"]')){
