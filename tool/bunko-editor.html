@@ -82,7 +82,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=38">
+<link rel="stylesheet" href="bunko-editor/style.css?v=39">
 </head>
 <body>
 <section id="home">
@@ -201,6 +201,7 @@
     <div class="panel-body">
       <div class="output-area" id="outputArea" tabindex="0" aria-label="変換後"><span class="placeholder-text">変換結果がここに表示されます</span></div>
     </div>
+<div class="appendDock" id="panelDock"><button type="button" class="appendOpen" data-icon="bubble" aria-label="本文の末尾に追記" title="本文の末尾に追記" aria-controls="appendForm" aria-expanded="false"></button></div>
   </div>
 </div>
 
@@ -210,9 +211,14 @@
 <header><button data-act="closeRead" data-icon="left">戻る</button><select id="toc" aria-label="目次"></select><i></i><button type="button" class="mobile-theme" data-theme-toggle title="ダークモードに切り替え" aria-label="ダークモードに切り替え" aria-pressed="false"><svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 14.1A9 9 0 0 1 9.9 3.3 9 9 0 1 0 20.7 14.1Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button id="readerSettings" data-act="readerOptions" title="一冊プレビューの変換設定" aria-label="一冊プレビューの変換設定" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l.6 2.6 2 .9 2.3-1.4 2.8 2.8-1.4 2.3.9 2 2.6.8v4l-2.6.6-.9 2 1.4 2.3-2.8 2.8-2.3-1.4-2 .9L14 24h-4l-.6-2.6-2-.9-2.3 1.4-2.8-2.8 1.4-2.3-.9-2L0 16v-4l2.8-.8.9-2-1.4-2.3 2.8-2.8 2.3 1.4 2-.9L10 2Z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="11" r="3"/></svg></button><button data-act="ruby">ルビ</button><div id="readingZoom" class="zoom" role="group" aria-label="読書文字サイズ"><button data-act="smaller" aria-label="文字を小さく">−</button><span id="zoomVal" aria-live="polite">100%</span><button data-act="larger" aria-label="文字を大きく">＋</button></div></header>
 <div id="pages" tabindex="0"></div>
 <div id="md" hidden></div>
+<div class="appendDock" id="readerDock"><button type="button" class="appendOpen" data-icon="bubble" aria-label="本文の末尾に追記" title="本文の末尾に追記" aria-controls="appendForm" aria-expanded="false"></button></div>
 <footer><small id="progress"></small><button data-act="next" title="次へ">«</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="読む位置"><button data-act="prev" title="前へ">»</button><button data-act="first" title="最初に戻る">↦</button></footer>
 </section>
 </section>
+<form id="appendForm" hidden>
+<div class="appendHeading"><label for="appendText" id="appendLabel"></label><button type="button" id="appendClose" data-icon="dismiss" aria-label="追記欄を閉じる"></button></div>
+<div class="appendLine"><textarea id="appendText" rows="1" placeholder="続きを書く…" enterkeyhint="enter"></textarea><button id="appendSend" type="submit" aria-label="送信して本文に追記" title="送信して本文に追記" data-icon="send" disabled></button></div>
+</form>
 <dialog id="journal" aria-labelledby="journalTitle">
 <header><button class="back" aria-label="戻る" data-icon="left"></button><b id="journalTitle">執筆記録</b></header>
 <div class="diary">
@@ -232,5 +238,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=68"></script>
+<script type="module" src="bunko-editor/app.js?v=69"></script>
 </body></html>
