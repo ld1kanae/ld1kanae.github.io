@@ -144,3 +144,12 @@ main[data-view=home] #resume{margin-top:clamp(8px,2svh,22px);flex:none}
 
 .detail-tags li button{display:inline-flex;align-items:center;gap:4px;min-height:0;padding:3px 0;border:0;background:none;color:inherit;font:inherit;line-height:inherit;text-align:left;cursor:pointer;white-space:normal}
 .detail-tags li button:focus-visible{outline:1px solid currentColor;outline-offset:3px}
+
+/* On a desktop reading card the landscape is a vignette, not a full-width panel.
+   Cap its width in viewport-height units so its native 480:110 ratio is preserved.
+   The article flexes; the space returned here is used by the quotation. */
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  main article > .art {
+    max-width: min(620px, 56svh);
+  }
+}

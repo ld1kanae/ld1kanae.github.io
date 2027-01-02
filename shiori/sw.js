@@ -1,7 +1,7 @@
-const CACHE='shiori-static-35'
+const CACHE='shiori-static-36'
 const files=['./','./index.html','./style.css','./app.js','./genres.js','./cards.js','./scene-tags.js','./manifest.webmanifest','./icon.svg','./192.png','./512.png']
 const fontURL='https://fonts.gstatic.com/s/notoserifjp/v34/xn71YHs72GKoTvER4Gn3b5eMRtWGkp6o7MjQ2bwxOubA.ttf'
-self.oninstall=e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(files.map(path=>new Request(path+'?v=35',{cache:'reload'})))).then(async()=>{
+self.oninstall=e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(files.map(path=>new Request(path+'?v=36',{cache:'reload'})))).then(async()=>{
  const cache=await caches.open(CACHE)
  // Keep the reader usable if the font host is temporarily unavailable.
  await cache.add(fontURL).catch(()=>{})
