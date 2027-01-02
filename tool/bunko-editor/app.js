@@ -196,15 +196,20 @@ let recoveryWarning=false
 function clearRecovery(id){
  try{localStorage.removeItem(recoveryKey(id))}catch{}
 }
-function backupDraft(){
- if(!book||!doc||saving||composing)return
+function writeRecovery(b,d,text,start,end){
  try{
-  if(draft.value===doc.text){clearRecovery(doc.id);return}
-  localStorage.setItem(recoveryKey(doc.id),JSON.stringify({book:book.id,doc:doc.id,text:draft.value,at:Date.now(),start:draft.selectionStart,end:draft.selectionEnd}))
+  if(text===d.text){clearRecovery(d.id);return true}
+  localStorage.setItem(recoveryKey(d.id),JSON.stringify({book:b.id,doc:d.id,text,at:Date.now(),start,end}))
   recoveryWarning=false
+  return true
  }catch{
   if(!recoveryWarning){recoveryWarning=true;toast('自動バックアップを保存できません。手動保存してください。')}
+  return false
  }
+}
+function backupDraft(){
+ if(!book||!doc||saving||composing)return false
+ return writeRecovery(book,doc,draft.value,draft.selectionStart,draft.selectionEnd)
 }
 function offerRecovery(){
  if(!book||!doc||dirty()||modal.open)return
@@ -356,7 +361,7 @@ function shelf(){
  closeFind()
  setMenu(false)
  if(!$('reader').hidden)closeRead()
- closeAppend();stash();desk.hidden=true;$('home').hidden=false;book=doc=null
+ cancelEditorVoice();closeAppend();stash();desk.hidden=true;$('home').hidden=false;book=doc=null
  setRoute()
  const s=$('shelf');s.replaceChildren()
  const trash=$('trashList');trash.replaceChildren()
@@ -623,9 +628,12 @@ function select(d,keepPreview=false){
   return
  }
  if(doc&&!leave(()=>select(d)))return
+ cancelEditorVoice()
+ hideVoiceChoices()
  closeFind()
  if(!keepPreview)closeAppend()
  stash();doc=d;setMenu(false)
+ editorMic.hidden=!SpeechInput||d.kind!=='story'
  if(!keepPreview&&!$('reader').hidden)closeRead()
  setCode(false,false)
  materialRendered=null
@@ -1007,13 +1015,178 @@ function changed(){
  }
  clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,150)
 }
-// Both preview surfaces edit the same raw draft. Keep unsent snippets per chapter.
+// Keep unsent preview chat text separately from manuscript and cloud sync.
 const composeForm=$('appendForm'),message=$('appendText'),sendAppend=$('appendSend')
 const snippets=new Map()
-let appendSession=null,imeActive=false
+let appendSession=null,imeActive=false,appendBackupWarned=false
+const appendDraftKey=(b,d)=>'bunko:append-draft:v1:'+b.id+':'+d.id
+function readAppendDraft(b,d){
+ const key=appendDraftKey(b,d)
+ if(snippets.has(key))return snippets.get(key)
+ try{
+  const saved=JSON.parse(localStorage.getItem(key)||'null')
+  if(saved?.book===b.id&&saved?.doc===d.id&&typeof saved.text==='string')return saved.text
+ }catch{}
+ return ''
+}
+function backupAppend(){
+ if(!appendSession)return true
+ const {book:b,target:d}=appendSession,key=appendDraftKey(b,d),text=message.value
+ snippets.set(key,text)
+ try{
+  if(text)localStorage.setItem(key,JSON.stringify({book:b.id,doc:d.id,text,at:Date.now()}))
+  else localStorage.removeItem(key)
+  appendBackupWarned=false;return true
+ }catch{
+  if(!appendBackupWarned){appendBackupWarned=true;toast('追記欄の自動バックアップを保存できません。入力内容をコピーして控えてください。')}
+  return false
+ }
+}
+function clearAppendDraft(b,d){
+ const key=appendDraftKey(b,d)
+ snippets.set(key,'')
+ try{localStorage.removeItem(key);appendBackupWarned=false;return true}
+ catch{if(!appendBackupWarned){appendBackupWarned=true;toast('追記欄のバックアップを消去できませんでした。本文はバックアップ済みです。')}return false}
+}
 const SpeechInput=window.SpeechRecognition||window.webkitSpeechRecognition
 const mic=$('appendMic'),speechHint=$('speechHint')
-let recognition=null,voiceAccepted=false
+const editorMic=document.createElement('button')
+editorMic.type='button';editorMic.id='editorMic';editorMic.hidden=!SpeechInput
+editorMic.style.cssText='padding:6px;min-width:36px;min-height:36px;justify-content:center'
+editorMic.innerHTML=mic.innerHTML
+editorMic.setAttribute('aria-pressed','false');editorMic.title='音声入力';editorMic.setAttribute('aria-label',editorMic.title)
+editorMic.onmousedown=e=>e.preventDefault()
+const editorVoiceHint=el('small','','editor-voice-hint')
+editorVoiceHint.id='editorVoiceHint'
+editorVoiceHint.hidden=true
+editorVoiceHint.setAttribute('role','status')
+editorVoiceHint.style.cssText='flex:1 0 100%;order:100;white-space:normal;overflow-wrap:anywhere;max-height:4.5em;overflow:auto;text-align:left;color:var(--accent)'
+$('mobileBar').append(editorVoiceHint)
+// A book-specific, device-local speech dictionary. Never sent to the recognition service.
+const speechDictKey=b=>'bunko:speech-dict:v1:'+b.id
+const kanaKey=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60))
+function readSpeechDict(b){
+ try{
+  const a=JSON.parse(localStorage.getItem(speechDictKey(b))||'[]')
+  return Array.isArray(a)?a.filter(e=>typeof e?.reading==='string'&&typeof e?.word==='string'&&Array.isArray(e.aliases)&&e.aliases.every(x=>typeof x==='string')).slice(0,200):[]
+ }catch{return []}
+}
+function speechDictionary(){
+ if(!book)return
+ const b=book
+ dialog('音声入力辞書')
+ const form=el('form','','stack')
+ form.append(el('p','この作品の人名・地名などを登録します。読みまたは誤認識表記が一致したときに正しい表記を優先します。辞書はこの端末内に保存します。'))
+ const list=el('div','','stack')
+ function addRow(entry={reading:'',word:'',aliases:[]}){
+  const row=el('div','','stack speech-dict-row')
+  const read=el('input','');read.placeholder='読み（例：せいた）';read.setAttribute('aria-label','読み');read.maxLength=80;read.value=entry.reading
+  const word=el('input','');word.placeholder='正しい表記（例：聖太）';word.setAttribute('aria-label','正しい表記');word.maxLength=80;word.value=entry.word
+  const alias=el('input','');alias.placeholder='任意の誤認識表記（例：清太|精太）';alias.setAttribute('aria-label','誤認識表記');alias.maxLength=500;alias.value=entry.aliases.join('|')
+  const remove=btn('削除',()=>row.remove());remove.type='button'
+  row.append(read,word,alias,remove);list.append(row)
+ }
+ const saved=readSpeechDict(b)
+ for(const item of saved)addRow(item)
+ if(!saved.length)addRow()
+ const add=btn('＋ 単語を追加',()=>{if(list.children.length<200)addRow()});add.type='button'
+ const submit=el('button','保存','primary');submit.type='submit'
+ form.append(list,add,submit);content.append(form)
+ form.onsubmit=e=>{
+  e.preventDefault();if(book!==b)return
+  const out=[],owners=new Map()
+  for(const row of list.children){
+   const [read,word,alias]=row.querySelectorAll('input')
+   const reading=read.value.trim(),w=word.value.trim(),aliases=alias.value.split(/[|｜]/u).map(x=>x.trim()).filter(Boolean)
+   if(!reading&&!w&&!aliases.length)continue
+   if(!/^[ぁ-ゖァ-ヺー]+$/u.test(reading)||!w||w.length>80||aliases.some(x=>x.length>80)){toast('読みはひらがな・カタカナで、表記を入力してください。');return}
+   for(const k of [reading,...aliases]){
+    const norm=kanaKey(k)
+    if(owners.has(norm)&&owners.get(norm)!==w){toast('同じ読み・誤認識表記に複数の表記が登録されています。');return}
+    owners.set(norm,w)
+   }
+   out.push({reading,word:w,aliases:[...new Set(aliases)]})
+  }
+  try{localStorage.setItem(speechDictKey(b),JSON.stringify(out));modal.close();toast('音声入力辞書を保存しました')}
+  catch{toast('音声入力辞書を保存できませんでした。')}
+ }
+}
+// Apply only exact registered text at word boundaries, never fuzzy-replace the manuscript.
+function dictionaryCorrect(text,dictionary){
+ const original=text.replace(/ /g,'')
+ if(!dictionary.length)return original
+ const normalized=kanaKey(original)
+ const boundaries=new Set([0,original.length])
+ if(typeof Intl.Segmenter==='function'){
+  for(const token of new Intl.Segmenter('ja',{granularity:'word'}).segment(original)){boundaries.add(token.index);boundaries.add(token.index+token.segment.length)}
+ }else return original // no unsafe substring fallback
+ const map=new Map()
+ for(const e of dictionary)for(const alias of [e.reading,...e.aliases]){
+  const k=kanaKey(alias)
+  if(!k)continue
+  if(map.has(k)&&map.get(k)!==e.word)map.set(k,null);else if(!map.has(k))map.set(k,e.word)
+ }
+ const sorted=[...map].filter(q=>q[1]).sort((a,b)=>b[0].length-a[0].length)
+ let i=0,out=''
+ while(i<original.length){
+  const match=boundaries.has(i)&&sorted.find(([k])=>normalized.startsWith(k,i)&&boundaries.has(i+k.length))
+  if(match){out+=match[1];i+=match[0].length}else{out+=original[i];i++}
+ }
+ return out
+}
+function oneNameAlternative(primary,other,dictionary){
+ if(primary===other)return false
+ for(const {word} of dictionary){
+  if(!word||primary.includes(word))continue
+  for(let i=other.indexOf(word);i!==-1;i=other.indexOf(word,i+word.length)){
+   const pre=other.slice(0,i),post=other.slice(i+word.length)
+   if(primary.startsWith(pre)&&primary.endsWith(post)&&primary.length>pre.length+post.length)return true
+  }
+ }
+ return false
+}
+function recognizedOptions(result,dictionary){
+ const arr=[]
+ for(let i=0;i<Math.min(result.length,5);i++){
+  const raw=result[i]?.transcript
+  if(typeof raw==='string'){const text=dictionaryCorrect(raw,dictionary);if(text&&!arr.includes(text))arr.push(text)}
+ }
+ if(!arr.length)return []
+ // Prefer a registered name only when nothing else in the utterance changes.
+ const preferred=arr.find((x,i)=>i>0&&oneNameAlternative(arr[0],x,dictionary))
+ return preferred?[preferred,...arr.filter(x=>x!==preferred)]:arr
+}
+const editorChoices=el('div','','speech-choice-row'),appendChoices=el('div','','speech-choice-row')
+editorChoices.id='editorVoiceChoices';appendChoices.id='appendVoiceChoices'
+for(const row of [editorChoices,appendChoices]){row.hidden=true;row.style.cssText='flex:1 0 100%;order:101;max-height:10em;overflow:auto;text-align:left'}
+$('mobileBar').append(editorChoices);composeForm.querySelector('.voiceLine').after(appendChoices)
+function hideVoiceChoices(){for(const row of [editorChoices,appendChoices]){row.hidden=true;row.replaceChildren()}}
+function showVoiceChoices(t,chosen,alternatives){
+ hideVoiceChoices()
+ const values=[...new Set(alternatives.map(x=>finishSpoken(x,t.book.opts)))].filter(x=>x&&x!==chosen).slice(0,4)
+ if(!values.length)return
+ const row=t.kind==='editor'?editorChoices:appendChoices
+ const full=t.field.value
+ row.append(el('small','別の認識候補'))
+ for(const value of values){
+  const button=btn(value,()=>{
+   if(!validVoiceTarget(t)||t.field.value!==full){hideVoiceChoices();return}
+   if(t.kind==='editor'){
+    const state=snap();draft.setRangeText(value,t.start,t.start+chosen.length,'end');record(state);before=null
+   }else{message.setRangeText(value,t.start,t.start+chosen.length,'end');backupAppend();sizeMessage()}
+   hideVoiceChoices()
+  })
+  button.type='button';button.style.cssText='display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;margin-top:3px'
+  row.append(button)
+ }
+ row.hidden=false
+}
+const dictButton=btn('辞書',speechDictionary)
+dictButton.type='button';dictButton.id='appendSpeechDictionary';dictButton.title='音声入力辞書';dictButton.setAttribute('aria-label','音声入力辞書')
+composeForm.querySelector('.appendHeading').insertBefore(dictButton,$('appendClose'))
+const voiceConsentKey='bunko:speech-consent:v1'
+let recognition=null,voiceTarget=null,voiceAccepted=false
+try{voiceAccepted=localStorage.getItem(voiceConsentKey)==='yes'}catch{}
 const wave=$('voiceWave')
 for(let i=0;i<26;i++){
  const bar=document.createElement('span')
@@ -1029,13 +1202,43 @@ function speechStatus(text,state=''){
  speechHint.textContent=text
  speechHint.hidden=!text
 }
+function markMic(button,active){
+ button.setAttribute('aria-pressed',String(active))
+ button.title=active?'音声入力を停止':'音声入力'
+ button.setAttribute('aria-label',button.title)
+ if(button===editorMic)button.style.color=active?'var(--accent)':'var(--dim)'
+}
+function voiceStatus(t,text,state=''){
+ if(t?.kind==='append')speechStatus(text,state)
+ else if(t?.kind==='editor'){
+  editorVoiceHint.textContent=text
+  editorVoiceHint.hidden=!text
+ }
+}
+function currentTranscript(t,fallback){
+ const spoken=t?.finalText+t?.interimText
+ return spoken?'認識中：'+spoken:fallback
+}
+// Only apply terminal punctuation at the end of one recognition session.
+// Clear continuative forms receive a comma; otherwise use a period. This is a heuristic,
+// not a full parser. Existing punctuation and manual text are left untouched.
+function finishSpoken(text,opts){
+ const value=text.replace(/ /g,'')
+ if(!value||/[。！？!?．.、，,…‥][」』）】〉》]*$/u.test(value))return value
+ const closing=value.match(/[」』）】〉》]+$/u)?.[0]||''
+ const stem=closing?value.slice(0,-closing.length):value
+ if(!stem)return value
+ if(closing&&opts?.dropPeriod&&/[」』]$/.test(closing))return value
+ const comma=!closing&&/(?:けれども|けれど|だけど|ですが|ますが|ましたが|ものの|のに|ので|ながら|つつ|たり|たら|れば|なら|そして|また|しかし|それから|ところが|それでも|そのため|つまり|例えば)$/u.test(stem)
+ return stem+(comma?'、':'。')+closing
+}
 function releaseMic(hint=''){
- const active=recognition
- recognition=null
- mic.setAttribute('aria-pressed','false')
- mic.title='音声入力'
- mic.setAttribute('aria-label',mic.title)
- speechStatus(hint)
+ const active=recognition,t=voiceTarget
+ recognition=null;voiceTarget=null
+ markMic(mic,false);markMic(editorMic,false)
+ speechStatus('')
+ editorVoiceHint.hidden=true;editorVoiceHint.textContent=''
+ if(hint){if(t?.kind==='editor')toast(hint);else voiceStatus(t,hint)}
  sizeMessage()
  return active
 }
@@ -1043,54 +1246,92 @@ function cancelVoice(){
  const active=releaseMic()
  active?.abort()
 }
-mic.hidden=!SpeechInput
-mic.onclick=()=>{
+function cancelEditorVoice(){if(voiceTarget?.kind==='editor')cancelVoice()}
+function cancelAppendVoice(){if(voiceTarget?.kind==='append')cancelVoice()}
+function validVoiceTarget(t){
+ if(!t||book!==t.book||!book?.docs.includes(t.target))return false
+ return t.kind==='append'?appendSession===t.session&&!imeActive:doc===t.target&&!composing&&!saving
+}
+function startVoice(kind,button){
  if(recognition){
-  try{speechStatus('文字に変換中…');recognition.stop()}catch{cancelVoice()}
-  return
+  if(voiceTarget?.kind===kind){
+   try{voiceStatus(voiceTarget,currentTranscript(voiceTarget,'文字に変換中…'));recognition.stop()}catch{cancelVoice()}
+   return
+  }
+  cancelVoice()
  }
- if(!appendSession||imeActive||!SpeechInput)return
+ if(!SpeechInput||kind==='append'&&(!appendSession||imeActive)||kind==='editor'&&(!doc||composing||saving||!book||doc.kind!=='story'))return
  if(!voiceAccepted){
-  if(!confirm('日本語の音声入力を開始します。ブラウザによっては音声が外部の音声認識サービスに送られます。開始しますか？'))return
+  if(!confirm('日本語の音声入力を開始します。ブラウザによっては音声が外部の音声認識サービスに送られます。開始しますか？（この確認は端末に保存します）'))return
   voiceAccepted=true
+  try{localStorage.setItem(voiceConsentKey,'yes')}catch{}
  }
- const session=appendSession
+ hideVoiceChoices()
+ const field=kind==='append'?message:draft
+ const t={kind,button,book,target:kind==='append'?appendSession.target:doc,session:appendSession,field,start:field.selectionStart,end:field.selectionEnd,finalText:'',interimText:'',committed:false,dictionary:readSpeechDict(book),alternatives:[]}
+ if(!validVoiceTarget(t))return
  try{
   const engine=new SpeechInput()
-  recognition=engine
+  recognition=engine;voiceTarget=t
   engine.lang='ja-JP'
   engine.continuous=false
-  engine.interimResults=false
-  mic.setAttribute('aria-pressed','true')
-  mic.title='音声入力を停止'
-  mic.setAttribute('aria-label',mic.title)
-  speechStatus('マイクを準備中…')
+  engine.interimResults=true
+  engine.maxAlternatives=5
+  markMic(button,true)
+  voiceStatus(t,'マイクを準備中…')
   sizeMessage()
-  engine.onstart=()=>{if(recognition===engine)speechStatus('聞き取り中','ready')}
-  engine.onspeechstart=()=>{if(recognition===engine&&!wave.hidden)speechStatus('聞き取り中','speaking')}
-  engine.onspeechend=engine.onaudioend=()=>{if(recognition===engine)speechStatus('文字に変換中…')}
-  engine.onresult=e=>{
-   if(recognition!==engine||appendSession!==session)return
-   let phrase=''
-   for(let i=e.resultIndex;i<e.results.length;i++){
-    if(e.results[i].isFinal)phrase+=e.results[i][0].transcript
-   }
+  engine.onstart=()=>{if(recognition===engine)voiceStatus(t,'聞き取り中','ready')}
+  engine.onspeechstart=()=>{if(recognition===engine&&t.kind==='append'&&!wave.hidden)voiceStatus(t,'聞き取り中','speaking')}
+  engine.onspeechend=engine.onaudioend=()=>{if(recognition===engine)voiceStatus(t,currentTranscript(t,'文字に変換中…'))}
+  function commitFinal(){
+   if(t.committed||!validVoiceTarget(t)||!t.finalText)return
+   const phrase=finishSpoken(t.finalText,t.book.opts)
    if(!phrase)return
-   message.setRangeText(phrase,message.selectionStart,message.selectionEnd,'end')
-   sizeMessage()
-   message.scrollTop=message.scrollHeight
+   t.committed=true
+   if(t.kind==='editor'){
+    const state=snap()
+    draft.setRangeText(phrase,t.start,t.end,'end')
+    record(state);before=null
+   }else{
+    message.setRangeText(phrase,t.start,t.end,'end')
+    backupAppend();sizeMessage()
+    message.scrollTop=message.scrollHeight
+   }
+   showVoiceChoices(t,phrase,t.alternatives)
+  }
+  engine.onresult=e=>{
+   if(recognition!==engine||!validVoiceTarget(t))return
+   const finals=[];let interim=''
+   // The results list is cumulative. Replace provisional text rather than repeating it.
+   for(let i=0;i<e.results.length;i++){
+    const result=e.results[i],options=recognizedOptions(result,t.dictionary)
+    if(result.isFinal&&options.length)finals.push(options)
+    else if(!result.isFinal&&options.length)interim+=options[0]
+   }
+   const parts=finals.map(v=>v[0])
+   t.finalText=parts.join('')
+   t.interimText=interim
+   // Offer alternatives differing in one recognition segment; avoid combinatorial candidates.
+   t.alternatives=[]
+   for(let i=0;i<finals.length;i++)for(const variant of finals[i].slice(1)){
+    const changed=parts.slice();changed[i]=variant;t.alternatives.push(changed.join(''))
+   }
+   voiceStatus(t,currentTranscript(t,'聞き取り中'),'ready')
   }
   engine.onerror=e=>{
    if(recognition!==engine)return
-   const hints={'not-allowed':'ブラウザのマイク使用を許可してください。','audio-capture':'マイクが見つかりません。','no-speech':'音声を聞き取れませんでした。',network:'音声認識に接続できません。'}
-   releaseMic(hints[e.error]||'音声入力を利用できません。キーボードから入力してください。')
+   const hints={'not-allowed':'ブラウザのサイト設定でマイクを許可してください。','service-not-allowed':'ブラウザの音声認識が許可されていません。','audio-capture':'マイクが見つかりません。','no-speech':'音声を聞き取れませんでした。',network:'音声認識に接続できません。'}
+   try{commitFinal()}finally{releaseMic(hints[e.error]||'音声入力を利用できません。キーボードから入力してください。')}
   }
-  engine.onend=()=>{if(recognition===engine)releaseMic()}
+  engine.onend=()=>{if(recognition===engine){try{commitFinal()}finally{releaseMic()}}}
   engine.start()
  }catch{releaseMic('音声入力を開始できませんでした。')}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&recognition)cancelVoice()})
-window.addEventListener('pagehide',()=>{if(recognition)cancelVoice()})
+mic.hidden=!SpeechInput
+mic.onclick=()=>startVoice('append',mic)
+editorMic.onclick=()=>startVoice('editor',editorMic)
+document.addEventListener('visibilitychange',()=>{if(document.hidden){backupAppend();if(recognition)cancelVoice()}})
+window.addEventListener('pagehide',()=>{backupAppend();if(recognition)cancelVoice()})
 function sizeMessage(){
  message.style.height='auto'
  message.style.height=Math.min(136,message.scrollHeight+2)+'px'
@@ -1098,11 +1339,11 @@ function sizeMessage(){
 }
 function closeAppend(){
  if(!appendSession)return
- cancelVoice()
+ cancelAppendVoice()
+ hideVoiceChoices()
+ backupAppend()
  appendSession.observer?.disconnect()
- const {target,dock}=appendSession
- if(message.value)snippets.set(target.id,message.value)
- else snippets.delete(target.id)
+ const {dock}=appendSession
  appendSession=null
  imeActive=false
  message.blur();message.value=''
@@ -1121,7 +1362,7 @@ function openAppend(dock,chapterId){
  dock.classList.add('writing')
  dock.firstElementChild.setAttribute('aria-expanded','true')
  $('appendLabel').textContent='「'+target.name+'」の末尾に追記'
- message.value=snippets.get(id)||''
+ message.value=readAppendDraft(book,target)
  sizeMessage();message.focus({preventScroll:true})
  const session=appendSession
  const surface=reading?$('pages'):out
@@ -1153,9 +1394,9 @@ $('toc').addEventListener('change',()=>{
  if(appendSession?.reading&&$('reader').dataset.mode==='whole')openAppend($('readerDock'),$('toc').value)
 })
 $('appendClose').onclick=()=>closeAppend()
-message.oninput=()=>{if(recognition)cancelVoice();sizeMessage()}
-message.oncompositionstart=()=>{imeActive=true;sendAppend.disabled=true}
-message.oncompositionend=()=>{imeActive=false;sizeMessage()}
+message.oninput=()=>{cancelAppendVoice();hideVoiceChoices();backupAppend();sizeMessage()}
+message.oncompositionstart=()=>{cancelAppendVoice();imeActive=true;sendAppend.disabled=true}
+message.oncompositionend=()=>{imeActive=false;backupAppend();sizeMessage()}
 message.onkeydown=e=>{
  if(e.isComposing||imeActive||e.keyCode===229)return
  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeAppend()}
@@ -1177,13 +1418,17 @@ function submitAppend(session){
   select(target,true)
   if(doc!==target||appendSession!==session)return
  }
- const state=snap(),text=message.value
- draft.value=working+text
+ const state=snap(),text=message.value,next=working+text
+ if(!writeRecovery(book,doc,next,next.length,next.length)){
+  toast('本文のバックアップを保存できないため、追記欄に入力を残しました。')
+  return
+ }
+ draft.value=next
  draft.setSelectionRange(draft.value.length,draft.value.length)
  if(draftVertical)draft.scrollLeft=-draft.scrollWidth
  else draft.scrollTop=draft.scrollHeight
  record(state)
- message.value='';snippets.delete(target.id);sizeMessage()
+ message.value='';hideVoiceChoices();clearAppendDraft(session.book,target);sizeMessage()
  triggerConvert()
  if(!isTate)out.parentElement.scrollTop=out.parentElement.scrollHeight
  if(reading)showAppend(viewBook(),target.id)
@@ -1217,7 +1462,7 @@ function setupTypingSound(){
  const speaker=document.createElement('button')
  speaker.type='button'
  speaker.style.cssText='padding:6px;min-width:36px;min-height:36px;justify-content:center'
- $('mobileBar').querySelector('.copy-icon').before(speaker)
+ $('mobileBar').querySelector('.copy-icon').before(editorMic,speaker)
  function render(){
   speaker.setAttribute('aria-pressed',String(enabled))
   speaker.title='タイピング音（'+names[tone]+'・音量 '+volume+'%）'
@@ -1338,14 +1583,15 @@ function setupTypingSound(){
  }
 }
 const typingSound=setupTypingSound()
-draft.oncompositionstart=()=>{before=snap();composing=true}
+draft.oncompositionstart=()=>{cancelEditorVoice();before=snap();composing=true}
 draft.oncompositionend=()=>{composing=false;record(before);before=null;queueMicrotask(drain)}
 draft.onbeforeinput=e=>{
+ cancelEditorVoice()
  if(composing)return
  if(/^history/.test(e.inputType)){e.preventDefault();travel(e.inputType==='historyUndo'?'undo':'redo')}
  else before=snap()
 }
-draft.oninput=()=>{if(!composing){record(before||snap());before=null}}
+draft.oninput=()=>{cancelEditorVoice();hideVoiceChoices();if(!composing){record(before||snap());before=null}}
 draft.onkeydown=e=>{
  if(draftVertical&&doc?.kind==='story'&&matchMedia('(max-width:900px) and (pointer:coarse)').matches&&!composing&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
   e.preventDefault()
@@ -1582,6 +1828,8 @@ function options(){
   cb.onchange=()=>{if(cb.checked&&['dropPeriod','addPeriod'].includes(key))content.querySelector('[data-opt='+(key==='dropPeriod'?'addPeriod':'dropPeriod')+']').checked=false}
  }
  typingSound.add()
+ const voiceDictionaryButton=btn('音声入力辞書',speechDictionary);voiceDictionaryButton.type='button'
+ content.firstChild.append(voiceDictionaryButton)
  $('dict').value=Object.entries(book.dict).map(a=>a.join(' ')).join('\n')
 }
 function readerOptions(){
