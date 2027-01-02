@@ -78,6 +78,26 @@ function listen(){
   readError='';ready=true;sync()
  },error,{onlyOnce:true}))
 }
+export async function refresh(){
+ if(!connected())return
+ const generation=epoch
+ let timeout
+ try{
+  const snapshot=await Promise.race([
+   D.get(D.ref(db,root)),
+   new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Firebase timeout')),15000)})
+  ])
+  if(generation!==epoch||!connected())return
+  snapshot.forEach(child=>{
+   const b=JSON.parse(child.val())
+   if(child.key===device+'_'+b.id&&sending.get(b.id)===version(b))return
+   h.receive(b)
+  })
+ }finally{
+  clearTimeout(timeout)
+  if(generation===epoch&&connected())sync()
+ }
+}
 export function sync(){
  if(!ready){report();return}
  for(const b of h.books())schedule(b)
