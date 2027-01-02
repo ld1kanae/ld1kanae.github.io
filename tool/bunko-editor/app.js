@@ -159,7 +159,7 @@ function toast(s){
  toastTimer=setTimeout(()=>$('toast').hidden=true,3400)
 }
 function dialog(title,html=''){
- modal.classList.remove('suggest-dialog')
+ modal.classList.remove('suggest-dialog','dictionary-dialog')
  $('caption').textContent=title;content.innerHTML=html
  if(!modal.open)modal.showModal()
 }
@@ -754,27 +754,8 @@ optionBar.onchange=e=>{
  save();updateBar()
 }
 window.addEventListener('resize',()=>{if(doc){clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,180)}})
-$('dictBtn').onclick=()=>{
- dialog('ユーザー辞書','<form class="dict-input-row"><input id="dk" required placeholder="漢字（例：諂う）"><input id="dr" required placeholder="読み（例：へつら）"><button class="btn primary">追加</button></form><ul class="dict-list" id="dl"></ul>')
- function renderList(){
-  const l=$('dl');l.replaceChildren()
-  for(const [key,reading] of Object.entries(book.dict)){
-   const li=el('li'),entry=el('span')
-   entry.append(el('span',key,'kanji'),el('span','（'+reading+'）','reading'))
-   const remove=btn('✕',()=>{delete book.dict[key];save();renderList();triggerConvert()},'del-btn')
-   remove.title=key+'を削除';li.append(entry,remove);l.append(li)
-  }
-  if(!l.childElementCount)l.append(el('li','登録なし'))
- }
- renderList()
- content.querySelector('form').onsubmit=e=>{
-  e.preventDefault()
-  const k=$('dk').value.trim(),v=$('dr').value.trim()
-  if(!k||!v)return
-  book.dict={...book.dict,[k]:v};save();e.target.reset();renderList();triggerConvert();$('dk').focus()
- }
- $('dk').focus()
-}
+$('dictBtn').onclick=()=>openDictionary()
+$('editorDictionary').onclick=()=>openDictionary()
 // The manuscript uses one native textarea in both writing modes.
 const draftModeKey='bunko:draftVertical'
 let draftVertical=false
@@ -1062,54 +1043,108 @@ editorVoiceHint.hidden=true
 editorVoiceHint.setAttribute('role','status')
 editorVoiceHint.style.cssText='flex:1 0 100%;order:100;white-space:normal;overflow-wrap:anywhere;max-height:4.5em;overflow:auto;text-align:left;color:var(--accent)'
 $('mobileBar').append(editorVoiceHint)
-// A book-specific, device-local speech dictionary. Never sent to the recognition service.
+// One searchable per-book dictionary. Preserve legacy Ruby and speech behavior on import.
 const speechDictKey=b=>'bunko:speech-dict:v1:'+b.id
 const kanaKey=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60))
-function readSpeechDict(b){
+function dictionaryEntries(b){
+ const valid=e=>e&&typeof e.word==='string'&&typeof e.reading==='string'&&Array.isArray(e.aliases)&&e.aliases.every(x=>typeof x==='string')
+ if(Array.isArray(b.dictionaryEntries))return b.dictionaryEntries.filter(valid).map(e=>({...e,aliases:[...e.aliases]}))
+ const rows=Object.entries(b.dict||{}).filter(([w,r])=>typeof r==='string').map(([word,reading])=>({word,reading,aliases:[],ruby:true,speech:false}))
  try{
-  const a=JSON.parse(localStorage.getItem(speechDictKey(b))||'[]')
-  return Array.isArray(a)?a.filter(e=>typeof e?.reading==='string'&&typeof e?.word==='string'&&Array.isArray(e.aliases)&&e.aliases.every(x=>typeof x==='string')).slice(0,200):[]
- }catch{return []}
+  const old=JSON.parse(localStorage.getItem(speechDictKey(b))||'[]')
+  for(const e of Array.isArray(old)?old.filter(valid):[]){
+   const same=rows.find(x=>x.word===e.word&&x.reading===e.reading)
+   if(same){same.aliases=[...new Set([...same.aliases,...e.aliases])];same.speech=true}
+   else rows.push({word:e.word,reading:e.reading,aliases:[...e.aliases],ruby:false,speech:true})
+  }
+ }catch{}
+ return rows
 }
-function speechDictionary(){
+function readSpeechDict(b){return dictionaryEntries(b).filter(e=>e.speech)}
+function openDictionary(){
  if(!book)return
  const b=book
- dialog('音声入力辞書')
- const form=el('form','','stack')
- form.append(el('p','この作品の人名・地名などを登録します。読みまたは誤認識表記が一致したときに正しい表記を優先します。辞書はこの端末内に保存します。'))
- const list=el('div','','stack')
- function addRow(entry={reading:'',word:'',aliases:[]}){
-  const row=el('div','','stack speech-dict-row')
-  const read=el('input','');read.placeholder='読み（例：せいた）';read.setAttribute('aria-label','読み');read.maxLength=80;read.value=entry.reading
-  const word=el('input','');word.placeholder='正しい表記（例：聖太）';word.setAttribute('aria-label','正しい表記');word.maxLength=80;word.value=entry.word
-  const alias=el('input','');alias.placeholder='任意の誤認識表記（例：清太|精太）';alias.setAttribute('aria-label','誤認識表記');alias.maxLength=500;alias.value=entry.aliases.join('|')
-  const remove=btn('削除',()=>row.remove());remove.type='button'
-  row.append(read,word,alias,remove);list.append(row)
+ let rows=dictionaryEntries(b),editing=-1,busy=false
+ dialog('辞書');modal.classList.add('dictionary-dialog')
+ const panel=el('section','','dictionary-panel')
+ const intro=el('p','この作品の人名・地名・用語などを登録できます。ルビ表示と音声入力での候補は単語ごとに設定できます。','dictionary-intro')
+ const top=el('div','','dictionary-tools')
+ const search=el('input','');search.type='search';search.placeholder='表記・読み・別表記で検索';search.setAttribute('aria-label','辞書を検索')
+ const add=btn('＋ 新規登録',()=>showForm(-1),'primary');add.type='button'
+ top.append(search,add)
+ const list=el('div','','dictionary-list');list.setAttribute('aria-label','登録単語')
+ const form=el('form','','dictionary-form');form.hidden=true
+ const title=el('h3','新規登録')
+ function field(label,placeholder,max){
+  const labelEl=el('label',label,'dictionary-label'), input=el('input','')
+  input.placeholder=placeholder;input.maxLength=max;labelEl.append(input);form.append(labelEl);return input
  }
- const saved=readSpeechDict(b)
- for(const item of saved)addRow(item)
- if(!saved.length)addRow()
- const add=btn('＋ 単語を追加',()=>{if(list.children.length<200)addRow()});add.type='button'
- const submit=el('button','保存','primary');submit.type='submit'
- form.append(list,add,submit);content.append(form)
- form.onsubmit=e=>{
-  e.preventDefault();if(book!==b)return
-  const out=[],owners=new Map()
-  for(const row of list.children){
-   const [read,word,alias]=row.querySelectorAll('input')
-   const reading=read.value.trim(),w=word.value.trim(),aliases=alias.value.split(/[|｜]/u).map(x=>x.trim()).filter(Boolean)
-   if(!reading&&!w&&!aliases.length)continue
-   if(!/^[ぁ-ゖァ-ヺー]+$/u.test(reading)||!w||w.length>80||aliases.some(x=>x.length>80)){toast('読みはひらがな・カタカナで、表記を入力してください。');return}
-   for(const k of [reading,...aliases]){
-    const norm=kanaKey(k)
-    if(owners.has(norm)&&owners.get(norm)!==w){toast('同じ読み・誤認識表記に複数の表記が登録されています。');return}
-    owners.set(norm,w)
-   }
-   out.push({reading,word:w,aliases:[...new Set(aliases)]})
+ form.append(title)
+ const word=field('表記（必須）','例：聖太',80);word.required=true
+ const reading=field('読み（必須）','例：せいた',80);reading.required=true
+ const alias=field('別表記（任意）','例：清太、精太',500)
+ form.append(el('small','複数ある場合は「、」で区切ります。','dictionary-help'))
+ function toggle(label){const l=el('label','','dictionary-toggle'),i=el('input','');i.type='checkbox';l.append(i,el('span',label));form.append(l);return i}
+ const ruby=toggle('ルビ表示に使用'),speech=toggle('音声入力の候補に使用')
+ const err=el('p','','dictionary-error');err.setAttribute('role','alert');err.hidden=true
+ const actions=el('div','','dictionary-form-actions'),cancel=btn('キャンセル',()=>{form.hidden=true;editing=-1;add.focus()}),submit=el('button','登録','primary')
+ cancel.type='button';submit.type='submit';actions.append(cancel,submit);form.append(err,actions)
+ panel.append(intro,top,form,list);content.append(panel)
+ function showForm(i){
+  editing=i;const e=rows[i]||{word:'',reading:'',aliases:[],ruby:true,speech:true}
+  title.textContent=i<0?'新規登録':'登録内容を編集';submit.textContent=i<0?'登録':'変更を保存'
+  word.value=e.word;reading.value=e.reading;alias.value=e.aliases.join('、')
+  ruby.checked=e.ruby;speech.checked=e.speech;err.hidden=true;form.hidden=false;word.focus()
+ }
+ function complain(message){err.textContent=message;err.hidden=false}
+ async function commit(next){
+  if(busy||book!==b)return false
+  busy=true;submit.disabled=true
+  const oldEntries=b.dictionaryEntries,oldDict=b.dict
+  b.dictionaryEntries=next
+  b.dict=Object.fromEntries(next.filter(e=>e.ruby).map(e=>[e.word,e.reading]))
+  await save(b)
+  busy=false;submit.disabled=false
+  if(failures.has(b.id)){
+   if(oldEntries===undefined)delete b.dictionaryEntries;else b.dictionaryEntries=oldEntries
+   b.dict=oldDict;toast('辞書を保存できませんでした。');return false
   }
-  try{localStorage.setItem(speechDictKey(b),JSON.stringify(out));modal.close();toast('音声入力辞書を保存しました')}
-  catch{toast('音声入力辞書を保存できませんでした。')}
+  rows=next;form.hidden=true;editing=-1;render();triggerConvert();toast('辞書を保存しました');return true
  }
+ function render(){
+  const q=kanaKey(search.value.trim()).toLowerCase()
+  list.replaceChildren()
+  const matches=rows.map((e,i)=>({e,i})).filter(({e})=>!q||[e.word,e.reading,...e.aliases].some(x=>kanaKey(x).toLowerCase().includes(q)))
+  if(!matches.length){list.append(el('p',q?'一致する単語がありません':'まだ単語が登録されていません。','dictionary-empty'));return}
+  for(const {e,i} of matches){
+   const row=el('div','','dictionary-entry'),body=el('div','','dictionary-entry-body')
+   body.append(el('strong',e.word,'dictionary-word'),el('span',e.reading,'dictionary-reading'))
+   if(e.aliases.length)body.append(el('small','別表記：'+e.aliases.join('、'),'dictionary-aliases'))
+   const tags=el('div','','dictionary-tags')
+   if(e.ruby)tags.append(el('span','ルビ'))
+   if(e.speech)tags.append(el('span','音声候補'))
+   if(tags.children.length)body.append(tags)
+   const controls=el('div','','dictionary-entry-actions')
+   const copyButton=btn('コピー',()=>copy(e.word)),editButton=btn('編集',()=>showForm(i))
+   const remove=btn('削除',async()=>{if(!busy&&confirm('「'+e.word+'」を辞書から削除しますか？'))await commit(rows.filter((_,j)=>i!==j))})
+   for(const x of [copyButton,editButton,remove])x.type='button'
+   for(const [x,label] of [[copyButton,'コピー'],[editButton,'編集'],[remove,'削除']])x.setAttribute('aria-label',e.word+'を'+label)
+   controls.append(copyButton,editButton,remove);row.append(body,controls);list.append(row)
+  }
+ }
+ search.oninput=render
+ form.onsubmit=async e=>{
+  e.preventDefault();if(busy||book!==b)return
+  const w=word.value.trim(),r=reading.value.trim(),aliases=[...new Set(alias.value.split(/[、|｜]/u).map(x=>x.trim()).filter(Boolean))]
+  if(!w||!r||aliases.some(x=>x.length>80)){complain('表記と読みを入力してください。別表記は各八十文字までです。');return}
+  if(speech.checked&&!/^[ぁ-ゖァ-ヺー]+$/u.test(r)){complain('音声候補に使う読みはひらがな・カタカナで入力してください。');return}
+  const next=rows.slice(),entry={word:w,reading:r,aliases,ruby:ruby.checked,speech:speech.checked}
+  if(next.some((x,j)=>j!==editing&&x.word===w&&x.reading===r)){complain('同じ表記・読みが登録されています。既存の単語を編集してください。');return}
+  if(entry.ruby&&next.some((x,j)=>j!==editing&&x.word===w&&x.ruby)){complain('同じ表記に別のルビが登録されています。既存の単語を確認してください。');return}
+  if(editing<0)next.push(entry);else next[editing]=entry
+  await commit(next)
+ }
+ render()
 }
 // Default Japanese literary numeral spelling for newly recognized speech only.
 // Use positional units for ordinary integers, digit notation for years/leading zeros,
@@ -1213,8 +1248,8 @@ function showVoiceChoices(t,chosen,alternatives){
  }
  row.hidden=false
 }
-const dictButton=btn('辞書',speechDictionary)
-dictButton.type='button';dictButton.id='appendSpeechDictionary';dictButton.title='音声入力辞書';dictButton.setAttribute('aria-label','音声入力辞書')
+const dictButton=btn('辞書',openDictionary)
+dictButton.type='button';dictButton.id='appendSpeechDictionary';dictButton.title='辞書';dictButton.setAttribute('aria-label','辞書')
 composeForm.querySelector('.appendHeading').insertBefore(dictButton,$('appendClose'))
 const voiceConsentKey='bunko:speech-consent:v1'
 let recognition=null,voiceTarget=null,voiceAccepted=false
@@ -1251,19 +1286,8 @@ function currentTranscript(t,fallback){
  const spoken=t?.finalText+t?.interimText
  return spoken?'認識中：'+spoken:fallback
 }
-// Only apply terminal punctuation at the end of one recognition session.
-// Clear continuative forms receive a comma; otherwise use a period. This is a heuristic,
-// not a full parser. Existing punctuation and manual text are left untouched.
-function finishSpoken(text,opts){
- const value=text.replace(/ /g,'')
- if(!value||/[。！？!?．.、，,…‥][」』）】〉》]*$/u.test(value))return value
- const closing=value.match(/[」』）】〉》]+$/u)?.[0]||''
- const stem=closing?value.slice(0,-closing.length):value
- if(!stem)return value
- if(closing&&opts?.dropPeriod&&/[」』]$/.test(closing))return value
- const comma=!closing&&/(?:けれども|けれど|だけど|ですが|ますが|ましたが|ものの|のに|ので|ながら|つつ|たり|たら|れば|なら|そして|また|しかし|それから|ところが|それでも|そのため|つまり|例えば)$/u.test(stem)
- return stem+(comma?'、':'。')+closing
-}
+// Preserve recognition punctuation as supplied; never insert punctuation automatically.
+function finishSpoken(text){return text.replace(/ /g,'')}
 function releaseMic(hint=''){
  const active=recognition,t=voiceTarget
  recognition=null;voiceTarget=null
@@ -1854,15 +1878,12 @@ async function copy(text){
 }
 function options(){
  dialog('変換設定');content.append($('settings').content.cloneNode(true))
- for(const item of optionBar.querySelectorAll('label'))content.firstChild.insertBefore(item.cloneNode(true),$('dict').parentElement)
+ for(const item of optionBar.querySelectorAll('label'))content.firstChild.insertBefore(item.cloneNode(true),content.firstChild.lastElementChild)
  for(const cb of content.querySelectorAll('input[data-opt]')){
   const key=cb.dataset.opt;cb.checked=book.opts[key]
   cb.onchange=()=>{if(cb.checked&&['dropPeriod','addPeriod'].includes(key))content.querySelector('[data-opt='+(key==='dropPeriod'?'addPeriod':'dropPeriod')+']').checked=false}
  }
  typingSound.add()
- const voiceDictionaryButton=btn('音声入力辞書',speechDictionary);voiceDictionaryButton.type='button'
- content.firstChild.append(voiceDictionaryButton)
- $('dict').value=Object.entries(book.dict).map(a=>a.join(' ')).join('\n')
 }
 function readerOptions(){
  const opts=getPreviewOptions()
@@ -1887,7 +1908,6 @@ function readerOptions(){
 }
 function saveSettings(){
  for(const cb of content.querySelectorAll('input[data-opt]'))book.opts[cb.dataset.opt]=cb.checked
- book.dict=Object.fromEntries($('dict').value.trim().split('\n').map(x=>x.trim().split(/\s+/)).filter(a=>a.length===2))
  save();updateBar();modal.close()
 }
 
@@ -1905,6 +1925,7 @@ function fresh(raw){
  const i=raw.docs.findIndex(d=>d.id===raw.mark?.id)
  if(i>=0)b.mark={...raw.mark,id:b.docs[i].id}
  b.opts={...defaults,...raw.opts};b.dict=raw.dict||{}
+ if(Array.isArray(raw.dictionaryEntries))b.dictionaryEntries=dictionaryEntries(raw)
  b.project=raw.project||'';b.prompt=raw.prompt||b.prompt
  return b
 }
@@ -2459,7 +2480,7 @@ const actions={
   try{projectURL()}catch{book.project=old;return alert('https://chatgpt.com/ で始まるURLを指定してください')}
   book.prompt=$('request').value;save();modal.close()
  },
- more:()=>choices('メニュー',[...(doc.kind==='story'?[['検索・置換',openFind]]:[]),['話・資料の操作',actions.manage],['変換設定・ルビ辞書',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
+ more:()=>choices('メニュー',[...(doc.kind==='story'?[['検索・置換',openFind]]:[]),['話・資料の操作',actions.manage],['辞書',openDictionary],['変換設定',options],['一冊まとめてプレビュー',actions.whole],['一冊コピー',actions.copyBook],['資料を読み込む',actions.import],['本を書き出す',actions.backup],['同期設定',configDialog]]),
  whole:()=>{setMenu(false);read(viewBook(),null,(_,point)=>mark(book,dirty()&&point?.id===doc.id?{...point,context:''}:point))},preview:()=>{if(doc.kind==='story')read(book,{...doc,text:convert(working,book.opts)},mark);else setCode(false)},closeRead,
  import:()=>$('files').click(),restore:()=>$('backupFile').click(),
  backup:()=>download(book.name+'.bunko.json',JSON.stringify(viewBook()))
@@ -2629,7 +2650,7 @@ async function start(){
  syncState()
  return true
 }
-modal.addEventListener('close',()=>{if(!modal.open)modal.classList.remove('suggest-dialog')})
+modal.addEventListener('close',()=>{if(!modal.open)modal.classList.remove('suggest-dialog','dictionary-dialog')})
 modal.addEventListener('click',e=>{
  if(!modal.open||!modal.classList.contains('suggest-dialog')||e.target!==modal)return
  const r=modal.getBoundingClientRect()
