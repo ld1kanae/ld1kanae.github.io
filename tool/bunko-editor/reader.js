@@ -256,10 +256,15 @@ export function showAppend(snapshot,id){
  if(!target||snapshot.id!==book.id)return
  items=whole?snapshot.docs.filter(d=>d.kind==='story'):[{...target,text:convert(target.text,snapshot.opts)}]
  draw(items,null)
+ scrollChapterEnd(id)
+}
+export function scrollChapterEnd(id){
+ if(!book||pages.hidden)return
  const last=blocks.findLast(b=>b.id===id)
  if(!last)return
  const edge=paragraphs[last.index].getBoundingClientRect().left
- pages.scrollLeft+=edge-pages.getBoundingClientRect().left-32
+ if(items.at(-1)?.id===id)pages.scrollLeft=-pages.scrollWidth
+ else pages.scrollLeft+=edge-pages.getBoundingClientRect().left-32
  progress();toc.value=id;wake()
 }
 export function closeRead(){
