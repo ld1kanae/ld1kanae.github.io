@@ -478,7 +478,9 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .cover span{writing-mode:vertical-rl;max-height:75%;font:500 clamp(14px,2.7cqw,22px)/1.32 var(--font-body);letter-spacing:.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cover.finished:after{content:"";position:absolute;top:6%;right:9%;width:10%;aspect-ratio:1;border-radius:50%;background:#f1d89c;box-shadow:0 0 0 1px #0001}
 #shelf .volumeMenu{position:absolute;bottom:0;right:0;width:36px;height:32px;padding:0;color:var(--foil);font-size:20px;align-items:end;line-height:1}
-#shelf .volumeMenu:hover{background:#0002}
+#home #shelf .volumeMenu:is(:hover,:active,:focus){background:transparent;color:var(--foil)}
+#shelf .volumeMenu{-webkit-tap-highlight-color:transparent}
+#shelf .volumeMenu:active{opacity:.65}
 .addVolume{height:76%;border:2px dashed var(--ledge);border-radius:5px;color:var(--accent);font:300 clamp(26px,5cqw,44px) var(--font-ui)}
 @media(hover:hover){#shelf .cover:hover{transform:translateY(-3px)}}
 @container(max-width:510px){#shelf{grid-template-columns:repeat(3,minmax(0,1fr));--step:49cqw}.cover span{font-size:clamp(13px,4cqw,18px)}}
@@ -555,9 +557,11 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #workspace #editorHead #title,#workspace #editorHead input.titleInput{padding:9px 7px}
 #drawer input.titleInput,#editorHead input.titleInput{border:0;outline:1px solid var(--accent);outline-offset:-1px;color:var(--text)}
 @media(min-width:901px){#editorHead input.titleInput{border-left:1px solid transparent}}
-#shelf .cover .pinMark{position:absolute;top:0;left:5%;display:grid;place-items:center;writing-mode:horizontal-tb;
- width:clamp(17px,4cqw,26px);height:17%;background:var(--cloth);color:var(--foil);border-radius:0 0 4px 4px}
-.pinMark svg{width:75%;height:auto;fill:currentColor}
+#shelf .cover{--pin-size:clamp(13px,2.8cqw,19px)}
+#shelf .cover:has(.pinMark)::before{mask:radial-gradient(circle at top left,transparent calc(var(--pin-size)*.62),black calc(var(--pin-size)*.62 + 1px))}
+#shelf .cover .pinMark{position:absolute;left:16%;top:9%;transform:translate(-50%,-50%);display:grid;place-items:center;writing-mode:horizontal-tb;
+ width:var(--pin-size);height:var(--pin-size);max-height:none;background:transparent;color:var(--foil);opacity:.84;pointer-events:none}
+.pinMark svg{width:100%;height:100%;fill:none;stroke-width:1.8}
 #pinnedBooks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;gap:16px;margin-top:14px}
 #pinnedBooks .pinCard{margin:0;padding:6px 18px 0;background:color-mix(in srgb,var(--surface) 45%,var(--bg))}
 .pinCard .row{min-width:0}
