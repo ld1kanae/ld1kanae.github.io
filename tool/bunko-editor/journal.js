@@ -34,8 +34,7 @@ export function summary(books,period,now=new Date()){
  }
  return {bars,today:daily.get(dateKey(now))||0,total:bars.reduce((s,b)=>s+b.value,0)}
 }
-export function journal(books){
- const dialog=document.getElementById('journal')
+export function journal(books,dialog=document.getElementById('journal')){
  const find=s=>dialog.querySelector(s)
  const period=find('select'),chart=find('.bars'),detail=find('output')
  function draw(){
@@ -70,8 +69,10 @@ export function journal(books){
   find('.timeline').scrollLeft=period.value==='30'?chart.scrollWidth:0
  }
  period.onchange=draw
- find('.back').onclick=()=>dialog.close()
- dialog.showModal()
- dialog.scrollTop=0
+ if(dialog.showModal){
+  find('.back').onclick=()=>dialog.close()
+  dialog.showModal()
+  dialog.scrollTop=0
+ }
  draw()
 }
