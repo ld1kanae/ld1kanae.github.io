@@ -473,7 +473,7 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .volume,.addVolume{position:relative;align-self:end;justify-self:center;width:min(81%,154px);height:calc(100% - var(--rim) - 4cqw);min-height:65%;margin-bottom:var(--rim)}
 .volume:nth-child(4n+2){height:82%}
 .volume:nth-child(4n){height:79%}
-#shelf .cover{position:relative;width:100%;height:100%;border-radius:4px 6px 3px 3px;padding:0;background:linear-gradient(90deg,#ffffff12 6%,#0001 8%,#fff3 9%,transparent 11%),var(--cloth);color:var(--foil);box-shadow:3px 1px 0 #0002,5px 4px 6px #0002;transition:transform .18s}
+#shelf .cover{position:relative;width:100%;height:100%;border-radius:4px 6px 3px 3px;padding:0;background:linear-gradient(90deg,#ffffff12 6%,#0001 8%,#fff3 9%,transparent 11%),var(--cloth);color:var(--foil);box-shadow:3px 1px 0 #0002,5px 4px 6px #0002}
 .cover:before{content:"";position:absolute;inset:9% 12% 10% 16%;border:1px solid currentColor;opacity:.55}
 .cover span{writing-mode:vertical-rl;max-height:75%;font:500 clamp(14px,2.7cqw,22px)/1.32 var(--font-body);letter-spacing:.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cover.finished:after{content:"";position:absolute;top:6%;right:9%;width:10%;aspect-ratio:1;border-radius:50%;background:#f1d89c;box-shadow:0 0 0 1px #0001}
@@ -482,7 +482,12 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #shelf .volumeMenu{-webkit-tap-highlight-color:transparent}
 #shelf .volumeMenu:active{opacity:.65}
 .addVolume{height:76%;border:2px dashed var(--ledge);border-radius:5px;color:var(--accent);font:300 clamp(26px,5cqw,44px) var(--font-ui)}
-@media(hover:hover){#shelf .cover:hover{transform:translateY(-3px)}}
+@media(hover:hover){
+ #shelf .volume{transition:transform .18s}
+ #shelf .volume:hover{transform:translateY(-3px)}
+ /* Keep the original bottom edge inside the hover target during lift. */
+ #shelf .volume:hover::after{content:"";position:absolute;inset:100% 0 auto;height:3px}
+}
 @container(max-width:510px){#shelf{grid-template-columns:repeat(3,minmax(0,1fr));--step:49cqw}.cover span{font-size:clamp(13px,4cqw,18px)}}
 .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .swatches button{height:42px;color:white;font-size:19px}
