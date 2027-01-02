@@ -401,7 +401,7 @@ function renderVolumes(s,trash){
    trash.append(row);continue
   }
   const chapters=story(b).map(chapterState),chars=chapters.reduce((sum,d)=>sum+d.chars,0)
-  const finished=chapters.every(d=>d.ratio===1)
+  const finished=b.plannedChapters===chapters.length&&chapters.every(d=>d.ratio===1)
   total++;if(finished)complete++
   pages+=Math.ceil(chars/400)
   const slot=el('div','','volume'),face=btn('',()=>enter(b),'cover')
@@ -441,6 +441,27 @@ function editChapter(d){
  }
 }
 const revisionLabel=n=>n?'推敲'+(n<=20?String.fromCodePoint(0x245f+n):n):''
+function plannedCount(b){
+ return Number.isSafeInteger(b.plannedChapters)&&b.plannedChapters>0?b.plannedChapters:null
+}
+function editPlan(){
+ const b=book
+ dialog('全話数の設定','<form class="stack"><label>この作品の予定話数<input name="planned" type="number" inputmode="numeric" step="1" placeholder="未設定"></label><small></small><button class="primary">保存</button></form>')
+ const form=content.querySelector('form'),input=form.elements.planned
+ input.min=story(b).length
+ input.value=plannedCount(b)??''
+ form.querySelector('small').textContent='作成済み '+input.min+'話。未作成の話は進捗0％で計算します。空欄で保存すると未設定に戻ります。'
+ form.onsubmit=e=>{
+  e.preventDefault()
+  if(book!==b){modal.close();return}
+  input.min=story(b).length
+  if(!form.reportValidity())return
+  if(input.value==='')delete b.plannedChapters
+  else b.plannedChapters=input.valueAsNumber
+  modal.close();save(b);drawProgress()
+ }
+ input.focus();input.select()
+}
 function drawProgress(){
  if(!book)return
  const host=$('chapterProgress'),rows=el('div','','chapterRows'),docs=story(book)
@@ -464,8 +485,21 @@ function drawProgress(){
   rows.append(row)
  }
  const heading=el('div','','row')
- heading.append(el('b','執筆進捗'),el('i'),el('strong',Math.floor(sum/docs.length*100)+'%'))
- host.replaceChildren(heading,overall,rows,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+docs.length],['推敲済み',Math.round(checked/docs.length*100)+'%']]))
+ const planned=plannedCount(book),valid=planned>=docs.length&&planned!==null
+ const planButton=btn(!planned?'全話数を設定':valid?'全'+planned+'話':'全'+planned+'話を見直す',editPlan,'planButton')
+ planButton.style.cssText='font-size:12px;padding:6px;color:var(--accent);text-decoration:underline'
+ heading.append(el('b','執筆進捗'),el('i'),planButton)
+ if(valid){
+  heading.append(el('strong',(done===planned?100:Math.min(99,Math.floor(sum/planned*100)))+'%'))
+  if(planned>docs.length){
+   const remaining=el('span')
+   remaining.style.flex=String(planned-docs.length)
+   overall.append(remaining)
+  }
+ }else overall.hidden=true
+ const proof=valid?(checked===planned?100:Math.min(99,Math.round(checked/planned*100)))+'%':'—'
+ host.replaceChildren(heading,overall,rows,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+(valid?planned:'—')],['推敲済み',proof]]))
+ if(planned&&!valid)heading.after(el('small','作成済みの'+docs.length+'話以上に設定してください。'))
  rows.scrollTop=offset
 }
 let progressTimer
@@ -1222,6 +1256,7 @@ function fresh(raw){
  raw.docs.some(d=>typeof d.name!=='string'||typeof d.text!=='string'||!Object.hasOwn(kinds,d.kind)))throw Error('本の形式が違います')
  const b=makeBook(raw.name)
  if(Array.isArray(raw.writing))b.writing=raw.writing.slice()
+ if(plannedCount(raw))b.plannedChapters=raw.plannedChapters
  if(validInk(raw.cover))b.cover=raw.cover
  b.docs=raw.docs.map(d=>({...makeDoc(d.name,d.kind,d.text),...chapterFields(d)}))
  if(raw.trashed===true)b.trashed=true
@@ -1256,7 +1291,7 @@ function bookContent(b){
  const docs=['story','ref','memo','plot'].map(kind=>b.docs.filter(d=>d.kind===kind).map(d=>({
   ...chapterFields(d),name:d.name,text:d.text.replace(/\r\n?/g,'\n')
  })))
- return JSON.stringify({name:b.name,cover:b.cover,docs,trashed:!!b.trashed})
+ return JSON.stringify({name:b.name,cover:b.cover,plannedChapters:plannedCount(b)??undefined,docs,trashed:!!b.trashed})
 }
 // A successful comparison or upload establishes the last known Drive content.
 function driveAlignedWith(b){return driveAligned.get(b.id)===bookContent(b)}
