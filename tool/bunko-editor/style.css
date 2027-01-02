@@ -669,34 +669,32 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @keyframes refreshTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:no-preference){#refreshCloud[aria-busy=true] svg{animation:refreshTurn 1s linear infinite}}
 
-/* Per-book dictionary: existing editor palette, visible labels and comfortable tap targets. */
+
+/* Compact dictionary: one row for each written form / reading; a separate two-field edit view. */
 #dictBtn svg,#editorDictionary svg{width:20px;height:20px}
-#modal.dictionary-dialog{width:min(570px,94vw);max-height:86dvh;background:var(--bg);color:var(--text)}
-#modal.dictionary-dialog>header{position:sticky;top:0;background:var(--bg);z-index:2}
-#modal.dictionary-dialog #content{padding:12px 18px 20px}
-.dictionary-panel{display:grid;gap:14px;font-size:14px}
-.dictionary-intro,.dictionary-help{margin:0;color:var(--dim);line-height:1.6;font-size:13px}
+#modal.dictionary-dialog{width:min(420px,94vw);max-height:82dvh;background:var(--bg);color:var(--text)}
+#modal.dictionary-dialog>header{position:sticky;top:0;background:var(--bg);z-index:2;min-height:46px;padding:4px 14px}
+#modal.dictionary-dialog #content{padding:10px 14px 14px}
+.dictionary-panel{display:grid;gap:8px;font-size:14px}
 .dictionary-tools{display:flex;align-items:center;gap:8px}
-.dictionary-tools input{flex:1;min-width:0;margin:0!important}
-.dictionary-panel button{min-height:44px;white-space:nowrap;padding:7px 11px}
+.dictionary-tools input{flex:1;min-width:0;margin:0!important;padding:8px 9px!important;min-height:40px}
+.dictionary-panel button{min-height:40px;padding:6px 10px}
+.dictionary-tools button{white-space:nowrap}
+.dictionary-column-head,.dictionary-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 18px;gap:10px;align-items:center;text-align:left}
+.dictionary-column-head{color:var(--dim);font-size:12px;padding:5px 8px 2px;border-bottom:1px solid var(--line)}
 .dictionary-list{display:grid;gap:0}
-.dictionary-entry{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);background:transparent}
-.dictionary-entry-body{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
-.dictionary-word{font-family:var(--font-body);font-size:21px;line-height:1.4}
-.dictionary-reading{font-size:14px;color:var(--dim)}
-.dictionary-aliases{font-size:12px;color:var(--dim);line-height:1.4}
-.dictionary-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
-.dictionary-tags span{border:1px solid var(--line);color:var(--text);border-radius:4px;padding:2px 6px;font-size:11px}
-.dictionary-entry-actions{display:flex;flex:none;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.dictionary-entry-actions button{background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:12px}
-.dictionary-form{display:grid;gap:8px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
-.dictionary-form[hidden]{display:none}
-.dictionary-form h3{font-size:16px;margin:0 0 4px}
+.dictionary-entry{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);border-radius:0;min-height:44px!important;padding:7px 8px!important}
+.dictionary-entry:hover,.dictionary-entry:focus-visible{background:var(--surface)}
+.dictionary-word{font-family:var(--font-body);font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.dictionary-reading{font-size:14px;color:var(--text);overflow-wrap:anywhere}
+.dictionary-chevron{color:var(--dim);font-size:20px;text-align:right}
+.dictionary-form{display:grid;gap:10px;margin:0}
 .dictionary-label{display:block;font-size:13px;font-weight:500}
-.dictionary-label input{margin:5px 0 0!important}
-.dictionary-toggle{display:flex;align-items:center;gap:8px;min-height:36px}
-.dictionary-toggle input{width:18px;height:18px;accent-color:var(--accent)}
+.dictionary-label input{margin:4px 0 0!important;padding:8px 10px!important;min-height:42px}
 .dictionary-form-actions{display:flex;justify-content:flex-end;gap:8px}
+.dictionary-form-actions button{flex:1;min-height:42px}
+.dictionary-secondary-actions{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:5px}
+.dictionary-secondary-actions button{color:var(--dim);background:transparent}
 .dictionary-error{font-size:13px;color:var(--text);border-left:3px solid #c64b4b;padding-left:8px;margin:0}
-.dictionary-empty{color:var(--dim);padding:16px 2px;text-align:center}
-@media(max-width:480px){.dictionary-entry{display:grid;gap:6px}.dictionary-entry-actions{justify-content:flex-start}.dictionary-tools{gap:6px}.dictionary-panel button{padding:7px 9px}}
+.dictionary-error[hidden]{display:none}
+.dictionary-empty{color:var(--dim);padding:14px 2px;text-align:center;font-size:13px}
