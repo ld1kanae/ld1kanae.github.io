@@ -82,7 +82,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=31">
+<link rel="stylesheet" href="bunko-editor/style.css?v=32">
 </head>
 <body>
 <section id="home">
@@ -97,7 +97,12 @@
 <p id="installCheck" role="status">起動設定を確認中…</p>
 </details>
 <div class="row"><i></i><button data-act="journal">執筆記録</button><button data-act="restore">復元</button></div>
-<div id="shelf"></div><div id="bookTotals"></div><h2 class="recordHeading">執筆記録</h2><div id="homeJournal"></div>
+<div id="shelf"></div><div id="bookTotals"></div>
+<section id="pinnedProgress" hidden aria-labelledby="pinnedHeading">
+<h2 id="pinnedHeading" class="recordHeading">執筆進捗</h2>
+<div id="pinnedBooks"></div>
+</section>
+<h2 class="recordHeading">執筆記録</h2><div id="homeJournal"></div>
 <details id="trash" hidden><summary id="trashLabel">ゴミ箱</summary>
 <p>本と資料はゴミ箱に残り、同期先でも本棚から非表示になります。執筆記録は残ります。</p>
 <div id="trashList"></div></details>
@@ -227,5 +232,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=63"></script>
+<script type="module" src="bunko-editor/app.js?v=64"></script>
 </body></html>
