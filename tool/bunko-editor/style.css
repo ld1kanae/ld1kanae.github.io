@@ -647,3 +647,14 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #speechHint{display:block;padding:2px 8px 6px;white-space:normal}
 #reader:has(.appendDock.writing) #pages{--pad-b:14px}
 @media(max-width:900px){#panelDock{display:none}}
+
+#appendMic[aria-pressed=true] svg{display:none}
+#appendMic[aria-pressed=true]::after{content:"";width:14px;height:14px;border-radius:3px;background:currentColor}
+.voiceLine{display:flex;align-items:center;justify-content:center}
+.listening .voiceLine{gap:12px;padding:4px 12px;margin:0 5px 4px;border-radius:16px;background:color-mix(in srgb,var(--accent) 9%,var(--bg))}
+.listening #speechHint{padding:0;white-space:nowrap;font-weight:500}
+#voiceWave{display:flex;align-items:center;justify-content:center;gap:3px;height:24px;max-width:55%;flex:1;overflow:hidden;color:var(--accent)}
+#voiceWave span{height:var(--height);width:3px;flex:none;border-radius:4px;background:currentColor;animation:voicePulse .7s ease-in-out infinite}
+#voiceWave[data-voice=ready]{--peak:.48}
+@keyframes voicePulse{0%,100%{transform:scaleY(.22)}45%{transform:scaleY(var(--peak,1))}75%{transform:scaleY(.36)}}
+@media(prefers-reduced-motion:reduce){#voiceWave span{animation:none;transform:scaleY(var(--peak,1))}}
