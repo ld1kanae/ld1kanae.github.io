@@ -403,14 +403,11 @@ function renderPinned(){
  const host=$('pinnedProgress'),grid=$('pinnedBooks')
  const pinned=books.filter(b=>!b.trashed&&b.pinned===true)
  host.hidden=!pinned.length
- const expanded=new Set([...grid.querySelectorAll('details[open]')].map(node=>node.dataset.book))
  grid.replaceChildren()
  for(const b of pinned){
   const card=el('section','','pinCard')
   card.style.setProperty('--cloth',coverOf(b))
   drawProgress(b,card)
-  const detail=card.querySelector('details')
-  detail.open=expanded.has(b.id)||!plannedCount(b)||plannedCount(b)<story(b).length
   grid.append(card)
  }
 }
@@ -581,10 +578,8 @@ function drawProgress(b=book,host=$('chapterProgress')){
  const proof=valid?(checked===planned?100:Math.min(99,Math.round(checked/planned*100)))+'%':'—'
  host.replaceChildren(heading,overall,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+(valid?planned:'—')],['推敲済み',proof]]),rows)
  if(home){
-  const details=el('details')
-  details.dataset.book=b.id
-  details.append(el('summary','各話の進捗'),rows)
-  host.append(details)
+  rows.setAttribute('aria-label','各話の進捗')
+  rows.setAttribute('role','group')
   if(!planned)heading.after(el('small','全話数は未設定です'))
  }
  if(planned&&!valid)heading.after(el('small','作成済みの'+docs.length+'話以上に設定してください。'))
