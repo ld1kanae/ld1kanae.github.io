@@ -612,3 +612,31 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   border-bottom:0
  }
 }
+
+/* The dock takes up space only while composing. */
+.appendDock{position:relative;flex:none;height:0;z-index:2}
+.appendDock .appendOpen{
+ position:absolute;bottom:14px;left:16px;width:46px;height:46px;padding:0;
+ background:var(--bg);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--bg));
+ border-radius:50%;box-shadow:0 3px 12px #0c292f20
+}
+.appendOpen svg{width:23px;height:23px}
+.appendDock .appendOpen:hover{background:var(--surface);border-color:var(--accent)}
+.appendDock.writing{height:auto;background:var(--bg);border-top:1px solid var(--line)}
+.appendDock.writing .appendOpen,#readerDock.writing~footer,#reader:has(#pages[hidden]) #readerDock{display:none}
+#appendForm{margin:auto;max-width:780px;padding:2px 14px 12px}
+#readerDock #appendForm{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+#appendForm .appendHeading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-left:5px}
+#appendLabel{font-size:12px;color:color-mix(in srgb,var(--text) 72%,var(--bg));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#appendClose{width:40px;height:40px;flex:none;margin-right:-4px;padding:0;color:var(--dim)}
+.appendLine{display:flex;align-items:flex-end;gap:9px}
+#appendText{flex:1;min-width:0;display:block;min-height:46px;max-height:min(136px,26dvh);resize:none;overflow:auto;
+ font:400 16px/24px var(--font-ui);border:1px solid var(--line);border-radius:23px;
+ padding:10px 16px;color:var(--text);background:var(--surface);margin:0;overscroll-behavior:contain}
+#appendText:focus{outline:none;border-color:var(--accent)}
+#appendSend{border-radius:50%;height:46px;width:46px;flex:none;padding:0;background:var(--accent);color:var(--bg)}
+#appendSend svg{width:22px;height:22px}
+#appendSend:disabled{opacity:1;background:var(--surface);color:var(--dim)}
+#appendSend:active:not(:disabled){transform:scale(.95)}
+#reader:has(.appendDock.writing) #pages{--pad-b:14px}
+@media(max-width:900px){#panelDock{display:none}}
