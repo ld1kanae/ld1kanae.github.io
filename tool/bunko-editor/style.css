@@ -122,7 +122,7 @@ footer button{font-size:13px}
 #inputArea::placeholder { color:var(--text-dim); opacity:.5; }
 
 .output-area { padding:20px; font-family:var(--font-body); font-size:14px; line-height:1.9; white-space:pre-wrap; word-break:break-all; min-height:100%; color:var(--text); }
-.output-area .difficult { font-weight:700; color:var(--accent); }
+.output-area .difficult { font-weight:500; color:var(--accent); }
 .output-area ruby rt { font-size:.55em; color:var(--accent); font-weight:400; }
 .output-area.tategaki {
   writing-mode: vertical-rl;
@@ -143,7 +143,7 @@ footer button{font-size:13px}
 .dict-list { list-style:none; }
 .dict-list li { display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px; }
 .dict-list li:last-child { border-bottom:none; }
-.dict-list .kanji { font-family:var(--font-body); font-weight:700; color:var(--accent); }
+.dict-list .kanji { font-family:var(--font-body); font-weight:500; color:var(--accent); }
 .dict-list .reading { color:var(--text-dim); margin-left:8px; }
 .dict-list .del-btn { background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:14px; padding:2px 6px; }
 .dict-list .del-btn:hover { color:#f87171; }
@@ -207,7 +207,7 @@ footer button{font-size:13px}
 #editorHead .btn.primary{padding:6px 14px}
 #reader #toc{min-width:0;flex:1;text-overflow:ellipsis}
 #reader #seek{width:auto;padding:0;border:none}
-#workspace .output-area ruby{font-weight:700;color:var(--accent)}
+#workspace .output-area ruby{font-weight:500;color:var(--accent)}
 #workspace .output-area rt{font-weight:400}
 #workspace .panel-body{overflow:auto}
 #workspace .tategaki{width:100%}
@@ -230,7 +230,7 @@ footer button{font-size:13px}
 #drawer .drawerActions button{white-space:nowrap;padding-inline:6px}
 #drawer input.titleInput,#editorHead input.titleInput{
  flex:1 1 0;min-width:0;width:0;margin:0;padding:6px 8px;
- font:inherit;font-size:16px;line-height:1.5;letter-spacing:normal;
+ font:400 16px/24px var(--font-body);letter-spacing:.04em;
  border:1px solid var(--accent);border-radius:6px;background:white;
  color:var(--text);user-select:text;-webkit-user-select:text
 }
@@ -493,16 +493,16 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #homeJournal .diary{padding-inline:0}
 #homeJournal .diary .plot{--height:clamp(150px,25vh,240px)}
 .diary .bars button[aria-pressed] span{outline:2px solid var(--accent);outline-offset:2px}
-#chapterProgress{
+:is(#chapterProgress,.pinCard){
  --muted:color-mix(in srgb,var(--text) 66%,var(--bg));
  --rail:color-mix(in srgb,var(--accent) 15%,var(--bg));
  margin:0 0 14px;padding:0 13px 4px;background:var(--bg);border:1px solid var(--line);
  border-radius:14px;font:13px/1.45 var(--font-ui);font-variant-numeric:tabular-nums
 }
-#chapterProgress .row{min-height:48px;gap:9px}
-#chapterProgress .row b{font-size:14px;font-weight:500;letter-spacing:.04em}
-#chapterProgress .row strong{color:var(--accent);font-size:19px;font-weight:500}
-#chapterProgress .planButton{font-size:12px;min-height:48px;color:var(--accent);padding:0 8px;margin-right:-8px;gap:4px}
+:is(#chapterProgress,.pinCard) .row{min-height:48px;gap:9px}
+:is(#chapterProgress,.pinCard) .row b{font-size:14px;font-weight:500;letter-spacing:.04em}
+:is(#chapterProgress,.pinCard) .row strong{color:var(--accent);font-size:19px;font-weight:500}
+:is(#chapterProgress,.pinCard) .planButton{font-size:12px;min-height:48px;color:var(--accent);padding:0 8px;margin-right:-8px;gap:4px}
 .planButton svg{width:16px;height:16px}
 .overall,.chapterRow .track{display:flex;background:var(--rail);border-radius:8px;overflow:hidden;height:7px}
 .chapterRow .track{height:5px;grid-column:1/-1}
@@ -518,11 +518,11 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .chapterStage:empty{display:none}
 .chapterStage{padding:0 4px;border-radius:4px;background:var(--rail);line-height:18px}
 .chapterPercent{grid-column:3;font-size:12px;font-weight:500;text-align:right}
-#chapterProgress .totals{grid-template-columns:1.32fr 1fr 1fr;margin:15px 0;align-items:center}
-#chapterProgress .totals>div{display:flex;flex-direction:column-reverse;gap:3px;align-items:center}
-#chapterProgress .totals>div+div{border-left:1px solid var(--line)}
-#chapterProgress .totals small{font-size:11px;color:var(--muted)}
-#chapterProgress .totals strong{font-size:14px;font-weight:500;overflow-wrap:anywhere;max-width:100%}
+:is(#chapterProgress,.pinCard) .totals{grid-template-columns:1.32fr 1fr 1fr;margin:15px 0;align-items:center}
+:is(#chapterProgress,.pinCard) .totals>div{display:flex;flex-direction:column-reverse;gap:3px;align-items:center}
+:is(#chapterProgress,.pinCard) .totals>div+div{border-left:1px solid var(--line)}
+:is(#chapterProgress,.pinCard) .totals small{font-size:11px;color:var(--muted)}
+:is(#chapterProgress,.pinCard) .totals strong{font-size:14px;font-weight:500;overflow-wrap:anywhere;max-width:100%}
 #caption{overflow-wrap:anywhere}
 #shelf .volumeMenu{color:var(--foil);bottom:1px;line-height:.85}
 #bookTotals .totals small{white-space:nowrap}
@@ -533,3 +533,48 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #lists .storyName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #lists .storySize{flex:none;margin-left:auto;padding:3px 9px;border-radius:99px;background:var(--bg);color:color-mix(in srgb,var(--text) 68%,var(--bg));font:11px/1.5 var(--font-ui);font-variant-numeric:tabular-nums}
 #lists .on .storySize{color:var(--accent)}
+
+/* Interface typography. Preserve emphasis inside author-supplied material. */
+:is(#home,#drawer,#modal,#journal) :is(b,strong){font-weight:500}
+#lists b{letter-spacing:.08em;color:color-mix(in srgb,var(--text) 70%,var(--bg))}
+#modal>header,#journal>header{padding:10px 18px;gap:10px;min-height:58px}
+#caption,#journalTitle{font:500 17px/1.55 var(--font-body);letter-spacing:.045em;min-width:0}
+#modal>header [data-act=cancel],#journal .back{flex:none;width:40px;height:40px;color:var(--dim)}
+#modal>header [data-act=cancel]{margin-right:-10px}
+#journal .back{margin-left:-10px}
+#modal #content .nameForm input{
+ font:400 16px/24px var(--font-body);letter-spacing:.04em;text-align:left;
+ height:48px;padding:11px 12px;margin:0 0 6px;border-radius:8px;appearance:none
+}
+#content .nameForm button{min-height:44px;font-weight:500}
+#lists .item[data-story-id],#drawer input.titleInput,#editorHead #title,#editorHead input.titleInput{
+ font:400 16px/24px var(--font-body);letter-spacing:.04em;text-align:left;height:42px;
+ margin:0;appearance:none;box-sizing:border-box
+}
+#lists .item[data-story-id],#drawer input.titleInput{padding:9px 4px 9px 11px}
+#workspace #editorHead #title,#workspace #editorHead input.titleInput{padding:9px 7px}
+#drawer input.titleInput,#editorHead input.titleInput{border:0;outline:1px solid var(--accent);outline-offset:-1px;color:var(--text)}
+@media(min-width:901px){#editorHead input.titleInput{border-left:1px solid transparent}}
+#shelf .cover .pinMark{position:absolute;top:0;left:5%;display:grid;place-items:center;writing-mode:horizontal-tb;
+ width:clamp(17px,4cqw,26px);height:17%;background:var(--cloth);color:var(--foil);border-radius:0 0 4px 4px}
+.pinMark svg{width:75%;height:auto;fill:currentColor}
+#pinnedBooks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;gap:16px;margin-top:14px}
+#pinnedBooks .pinCard{margin:0;padding:6px 18px 0;background:color-mix(in srgb,var(--surface) 45%,var(--bg))}
+.pinCard .row{min-width:0}
+.pinCard .pinnedName{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;
+ padding:10px 0;font:500 17px/1.5 var(--font-body);letter-spacing:.045em}
+.pinnedName:before{content:'';display:inline-block;width:6px;height:1em;vertical-align:-.1em;border-radius:3px;margin-right:9px;background:var(--cloth);box-shadow:inset 0 0 0 1px #80808040}
+.pinCard .unpin{flex:none;color:var(--accent);height:44px;width:44px;margin:0 -12px 0 -6px}
+.unpin svg{width:17px;height:17px;fill:currentColor}
+#pinnedBooks .overall{height:9px;margin-top:4px}
+#pinnedBooks .totals{margin:18px 0}
+#pinnedBooks .totals strong{font-size:17px}
+#pinnedBooks .totals small{font-size:12px}
+.pinCard details{border-top:1px solid var(--line)}
+.pinCard summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:44px;color:var(--muted);list-style:none}
+.pinCard summary::-webkit-details-marker{display:none}
+.pinCard summary:after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:5px}
+.pinCard details[open] summary:after{transform:rotate(225deg)}
+.pinCard .chapterRows{border:0;margin-bottom:8px}
+.pinCard>small{display:block;color:var(--muted);font-size:12px}
+@media(max-width:380px){#pinnedBooks .pinCard{padding-inline:12px}}
