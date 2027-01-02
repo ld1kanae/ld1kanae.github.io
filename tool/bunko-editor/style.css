@@ -624,19 +624,26 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .appendDock .appendOpen:hover{background:var(--surface);border-color:var(--accent)}
 .appendDock.writing{height:auto;background:var(--bg);border-top:1px solid var(--line)}
 .appendDock.writing .appendOpen,#readerDock.writing~footer,#reader:has(#pages[hidden]) #readerDock{display:none}
-#appendForm{margin:auto;max-width:780px;padding:2px 14px 12px}
-#readerDock #appendForm{padding-bottom:max(12px,env(safe-area-inset-bottom))}
-#appendForm .appendHeading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-left:5px}
-#appendLabel{font-size:12px;color:color-mix(in srgb,var(--text) 72%,var(--bg));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#appendClose{width:40px;height:40px;flex:none;margin-right:-4px;padding:0;color:var(--dim)}
-.appendLine{display:flex;align-items:flex-end;gap:9px}
-#appendText{flex:1;min-width:0;display:block;min-height:46px;max-height:min(136px,26dvh);resize:none;overflow:auto;
- font:400 16px/24px var(--font-ui);border:1px solid var(--line);border-radius:23px;
- padding:10px 16px;color:var(--text);background:var(--surface);margin:0;overscroll-behavior:contain}
-#appendText:focus{outline:none;border-color:var(--accent)}
-#appendSend{border-radius:50%;height:46px;width:46px;flex:none;padding:0;background:var(--accent);color:var(--bg)}
-#appendSend svg{width:22px;height:22px}
-#appendSend:disabled{opacity:1;background:var(--surface);color:var(--dim)}
-#appendSend:active:not(:disabled){transform:scale(.95)}
+#appendForm{margin:auto;max-width:780px;padding:0 8px 6px}
+#readerDock #appendForm{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+#appendForm .appendHeading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-left:8px}
+#appendLabel,#speechHint{font:400 12px/1.4 system-ui,sans-serif;color:color-mix(in srgb,var(--text) 72%,var(--bg));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#appendClose{width:40px;height:38px;flex:none;padding:0;color:var(--dim)}
+.appendLine{display:flex;align-items:flex-end;gap:2px}
+#appendText{flex:1;min-width:0;display:block;min-height:36px;max-height:min(136px,26dvh);resize:none;overflow:auto;
+ font:400 16px/22px -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans CJK JP",system-ui,sans-serif;
+ letter-spacing:normal;font-synthesis:none;appearance:none;border:1px solid color-mix(in srgb,var(--line) 65%,var(--bg));border-radius:18px;
+ padding:6px 13px;color:var(--text);background:color-mix(in srgb,var(--text) 4%,var(--bg));margin:4px 0;overscroll-behavior:contain;caret-color:var(--accent)}
+#appendText:focus{outline:none}
+#appendText:focus-visible{border-color:color-mix(in srgb,var(--accent) 50%,var(--bg))}
+#appendSend,#appendMic{border-radius:50%;height:44px;width:44px;flex:none;padding:0;background:transparent;color:var(--accent)}
+#appendMic{color:var(--text)}
+#appendMic[aria-pressed=true]{color:#b53745;background:#d75c681a}
+:root[data-mobile-theme=dark] #appendMic[aria-pressed=true]{color:#ffa7ae}
+#appendMic svg{width:22px;height:22px}
+#appendSend svg{width:26px;height:26px;fill:currentColor;stroke:none}
+#appendSend:disabled{opacity:.48;color:var(--dim)}
+#appendSend:active:not(:disabled){transform:scale(.94)}
+#speechHint{display:block;padding:2px 8px 6px;white-space:normal}
 #reader:has(.appendDock.writing) #pages{--pad-b:14px}
 @media(max-width:900px){#panelDock{display:none}}
