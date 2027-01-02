@@ -82,11 +82,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=28">
+<link rel="stylesheet" href="bunko-editor/style.css?v=29">
 </head>
 <body>
 <section id="home">
-<header><img src="bunko-editor/book.svg" width="32" alt=""><strong>文庫本エディタ</strong><i></i><button type="button" class="mobile-theme" data-theme-toggle title="ダークモードに切り替え" aria-label="ダークモードに切り替え" aria-pressed="false"><svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 14.1A9 9 0 0 1 9.9 3.3 9 9 0 1 0 20.7 14.1Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button data-act="cloud" data-icon="cloud">同期設定</button></header>
+<header><img src="bunko-editor/book.svg" width="32" alt=""><h1 class="editorBrand"><em>文庫本</em>エディタ</h1><i></i><button type="button" class="mobile-theme" data-theme-toggle title="ダークモードに切り替え" aria-label="ダークモードに切り替え" aria-pressed="false"><svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 14.1A9 9 0 0 1 9.9 3.3 9 9 0 1 0 20.7 14.1Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button data-act="cloud" data-icon="cloud">同期設定</button></header>
 <main>
 <button id="install" class="wide" hidden>アプリをインストール</button>
 <small id="installHelp" role="status" hidden></small>
@@ -96,7 +96,7 @@
 <p>Chrome からインストール準備完了の通知が届くと、ここにインストールボタンが表示されます。</p>
 <p id="installCheck" role="status">起動設定を確認中…</p>
 </details>
-<div class="row"><i></i><button data-act="journal">執筆記録</button><button data-act="restore">復元</button><button class="primary" data-act="new" data-icon="plus">本を作る</button></div>
+<div class="row"><i></i><button data-act="journal">執筆記録</button><button data-act="restore">復元</button></div>
 <div id="shelf"></div><div id="bookTotals"></div><h2 class="recordHeading">執筆記録</h2><div id="homeJournal"></div>
 <details id="trash" hidden><summary id="trashLabel">ゴミ箱</summary>
 <p>本と資料はゴミ箱に残り、同期先でも本棚から非表示になります。執筆記録は残ります。</p>
@@ -117,7 +117,7 @@
 <article id="workspace">
 <header id="editorHead">
   <button id="menuToggle" aria-controls="drawer" aria-expanded="false" data-act="menu" data-icon="menu" title="メニュー"></button>
-  <h1><em>文庫本</em>エディタ</h1>
+  <h1 class="editorBrand"><em>文庫本</em>エディタ</h1>
   <button id="title" title="ダブルクリックで名前を変更"></button>
   <small id="status" role="status" aria-live="polite"></small>
   <div class="header-actions">
@@ -227,5 +227,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=60"></script>
+<script type="module" src="bunko-editor/app.js?v=61"></script>
 </body></html>
