@@ -1072,8 +1072,7 @@ function submitAppend(session){
   if(doc!==target||appendSession!==session)return
  }
  const state=snap(),text=message.value
- const separator=working&&!working.endsWith('\n')&&!text.startsWith('\n')?'\n':''
- draft.value=working+separator+text
+ draft.value=working+text
  draft.setSelectionRange(draft.value.length,draft.value.length)
  if(draftVertical)draft.scrollLeft=-draft.scrollWidth
  else draft.scrollTop=draft.scrollHeight
