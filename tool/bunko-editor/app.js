@@ -765,7 +765,7 @@ function editTitle(button,d){
    if(doc===d)$('title').textContent=name
    const item=$('lists').querySelector('[data-story-id="'+d.id+'"]')
    if(item){
-    item.textContent=name
+    item.querySelector('.storyName').textContent=name
     item.nextElementSibling.title=name+' の操作'
    }else lists()
    save();refresh(d);refreshPageTitle()
@@ -817,7 +817,11 @@ function lists(){
    const row=el('div','','row')
    const more=btn('⋯',()=>manage(d));more.title=d.name+' の操作'
    const item=btn(d.name,()=>select(d),'item'+(d===doc?' on':''))
-   if(k==='story'){item.dataset.storyId=d.id;titleEvents(item,d,()=>select(d))}
+   if(k==='story'){
+    item.dataset.storyId=d.id
+    item.replaceChildren(el('span',d.name,'storyName'),el('span',chapterState(d).chars.toLocaleString('ja-JP')+'字','storySize'))
+    titleEvents(item,d,()=>select(d))
+   }
    row.append(item,more);group.append(row)
   }
   $('lists').append(group)
@@ -865,7 +869,10 @@ function manage(d){
 }
 function stats(){
  clearTimeout(progressTimer);if(desk.classList.contains("open"))progressTimer=setTimeout(drawProgress,250)
- $('rawCount').textContent=$('count').textContent=size(working).toLocaleString()+' 字'
+ const count=size(working).toLocaleString('ja-JP')
+ $('rawCount').textContent=$('count').textContent=count+' 字'
+ const badge=$('lists').querySelector('.item.on .storySize')
+ if(badge&&doc?.kind==='story')badge.textContent=count+'字'
  for(const key of ['undo','redo'])document.querySelector('[data-act='+key+']').disabled=!history[key].length
 }
 const snap=()=>[working,draft.selectionStart,draft.selectionEnd,draft.scrollTop,draft.scrollLeft]
