@@ -5,7 +5,7 @@ import * as drive from './drive.js?v=19'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
-import {read as renderReader,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown,getPreviewOptions,setPreviewOption} from './reader.js?v=19'
+import {read as renderReader,showAppend,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown,getPreviewOptions,setPreviewOption} from './reader.js?v=20'
 import {delta,apply} from './history.js'
 import * as cloud from './cloud.js'
 
@@ -16,6 +16,8 @@ const uid=()=>crypto.randomUUID()
 const draft=$('inputArea'),desk=$('desk'),modal=$('modal'),content=$('content')
 const kinds={story:'本文',ref:'資料',memo:'メモ',plot:'プロット'}
 const icons={
+ bubble:'M21 11.5c0 4.6-4 8.2-9 8.2a10 10 0 0 1-3.8-.7L3 20.8l1.5-5A7.6 7.6 0 0 1 3 11.5c0-4.6 4-8.2 9-8.2s9 3.6 9 8.2ZM8 11.5h.1m3.9 0h.1m3.9 0h.1',
+ dismiss:'M6 6l12 12M18 6 6 18',
  send:'M21.5 2.5 15 21l-4.7-7.3L3 9l18.5-6.5ZM10.3 13.7 21.5 2.5',
  pin:'M15 3l6 6-3 1-4 5-1 5-9-9 5-1 5-4zM8.5 15.5 3 21',
  menu:'M3 6h18M3 12h18M3 18h18',left:'m15 5-7 7 7 7',plus:'M12 4v16M4 12h16',
@@ -109,6 +111,7 @@ function setRoute(mode=materialMode(),target=doc){
  setPageTitle(mode,target)
 }
 function read(b,d,savePoint){
+ closeAppend()
  if(d&&d.kind!=='story'){
   const target=b.docs.find(x=>x.id===d.id)
   if(target&&b===book){select(target);return}
@@ -119,6 +122,7 @@ function read(b,d,savePoint){
  setRoute(d?'preview':'whole',d||doc)
 }
 function closeRead(){
+ closeAppend()
  hideReader();readerTarget=null;setRoute()
 }
 function restoreRoute(){
@@ -346,7 +350,7 @@ function shelf(){
  closeFind()
  setMenu(false)
  if(!$('reader').hidden)closeRead()
- stash();desk.hidden=true;$('home').hidden=false;book=doc=null
+ closeAppend();stash();desk.hidden=true;$('home').hidden=false;book=doc=null
  setRoute()
  const s=$('shelf');s.replaceChildren()
  const trash=$('trashList');trash.replaceChildren()
@@ -605,7 +609,7 @@ function enter(b,target){
  select(target||b.docs.find(d=>d.id===localStorage.getItem('last:'+b.id))||story(b)[0])
  status(b,savedLabel(b))
 }
-function select(d){
+function select(d,keepPreview=false){
  if(doc&&doc===d&&dirty()){
   setMenu(false)
   if(doc.kind!=='story')setCode(false)
@@ -613,8 +617,9 @@ function select(d){
  }
  if(doc&&!leave(()=>select(d)))return
  closeFind()
+ if(!keepPreview)closeAppend()
  stash();doc=d;setMenu(false)
- if(!$('reader').hidden)closeRead()
+ if(!keepPreview&&!$('reader').hidden)closeRead()
  setCode(false,false)
  materialRendered=null
  before=null
@@ -626,7 +631,8 @@ function select(d){
  draft.setSelectionRange(a,b);restoreDraftScroll(y,x)
  stats();out.scrollTop=out.scrollLeft=0
  previewMode='latest';followPreview()
- setRoute()
+ if(keepPreview)setRoute('whole',doc)
+ else setRoute()
  offerRecovery()
 }
 function setCode(open,route=true){
@@ -994,6 +1000,87 @@ function changed(){
  }
  clearTimeout(previewTimer);previewTimer=setTimeout(triggerConvert,150)
 }
+// Both preview surfaces edit the same raw draft. Keep unsent snippets per chapter.
+const composeForm=$('appendForm'),message=$('appendText'),sendAppend=$('appendSend')
+const snippets=new Map()
+let appendSession=null,imeActive=false
+function sizeMessage(){
+ message.style.height='auto'
+ message.style.height=Math.min(136,message.scrollHeight+2)+'px'
+ sendAppend.disabled=imeActive||!message.value.trim()
+}
+function closeAppend(){
+ if(!appendSession)return
+ const {target,dock}=appendSession
+ if(message.value)snippets.set(target.id,message.value)
+ else snippets.delete(target.id)
+ appendSession=null
+ imeActive=false
+ message.blur();message.value=''
+ composeForm.hidden=true
+ dock.classList.remove('writing')
+ dock.firstElementChild.setAttribute('aria-expanded','false')
+}
+function openAppend(dock,chapterId){
+ const reading=dock.id==='readerDock'
+ const id=chapterId??(reading?($('reader').dataset.mode==='whole'?$('toc').value:readerTarget):doc?.id)
+ const target=book?.docs.find(d=>d.kind==='story'&&d.id===id)
+ if(!target||composing)return
+ closeAppend()
+ appendSession={book,target,dock,reading}
+ dock.append(composeForm);composeForm.hidden=false
+ dock.classList.add('writing')
+ dock.firstElementChild.setAttribute('aria-expanded','true')
+ $('appendLabel').textContent='「'+target.name+'」の末尾に追記'
+ message.value=snippets.get(id)||''
+ sizeMessage();message.focus({preventScroll:true})
+}
+for(const dock of document.querySelectorAll('.appendDock')){
+ dock.firstElementChild.onclick=()=>openAppend(dock)
+}
+$('toc').addEventListener('change',()=>{
+ if(appendSession?.reading&&$('reader').dataset.mode==='whole')openAppend($('readerDock'),$('toc').value)
+})
+$('appendClose').onclick=()=>closeAppend()
+message.oninput=sizeMessage
+message.oncompositionstart=()=>{imeActive=true;sendAppend.disabled=true}
+message.oncompositionend=()=>{imeActive=false;sizeMessage()}
+message.onkeydown=e=>{
+ if(e.isComposing||imeActive||e.keyCode===229)return
+ if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeAppend()}
+ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();composeForm.requestSubmit()}
+}
+function submitAppend(session){
+ if(!session||appendSession!==session||imeActive||composing||!message.value.trim())return
+ const {target,reading}=session
+ if(book!==session.book||!book.docs.includes(target))return closeAppend()
+ if(saving)return toast('保存中です。保存後にもう一度送信してください')
+ if(target!==doc){
+  if(dirty()){
+   choices('「'+doc.name+'」に未保存の変更があります',[
+    ['保存して「'+target.name+'」に追記',async()=>{if(await manualSave())submitAppend(session)}],
+    ['キャンセル',()=>message.focus()]
+   ])
+   return
+  }
+  select(target,true)
+  if(doc!==target||appendSession!==session)return
+ }
+ const state=snap(),text=message.value
+ const separator=working&&!working.endsWith('\n')&&!text.startsWith('\n')?'\n':''
+ draft.value=working+separator+text
+ draft.setSelectionRange(draft.value.length,draft.value.length)
+ if(draftVertical)draft.scrollLeft=-draft.scrollWidth
+ else draft.scrollTop=draft.scrollHeight
+ record(state)
+ message.value='';snippets.delete(target.id);sizeMessage()
+ triggerConvert()
+ if(!isTate)out.parentElement.scrollTop=out.parentElement.scrollHeight
+ if(reading)showAppend(viewBook(),target.id)
+ message.focus({preventScroll:true})
+}
+composeForm.onsubmit=e=>{e.preventDefault();submitAppend(appendSession)}
+
 function travel(key){
  if(composing||!history[key].length)return
  const state=snap()
@@ -2118,12 +2205,14 @@ if(window.visualViewport){
  const viewport=window.visualViewport
  const fit=()=>{
   if(viewport.scale!==1)return
-  const active=innerWidth<=900&&document.activeElement===draft
+  const active=innerWidth<=900&&(document.activeElement===draft||document.activeElement===message)
   document.body.style.height=active?viewport.height+'px':''
   document.body.style.top=active?viewport.offsetTop+'px':''
  }
  viewport.addEventListener('resize',fit)
  viewport.addEventListener('scroll',fit)
+ message.addEventListener('focus',fit)
+ message.addEventListener('blur',()=>requestAnimationFrame(fit))
  draft.addEventListener('focus',fit)
  draft.addEventListener('blur',()=>requestAnimationFrame(fit))
 }
