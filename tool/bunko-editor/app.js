@@ -358,8 +358,8 @@ const inks=['#396d73','#526281','#726188','#8b525d','#376354','#936340','#585967
 const validInk=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
 const coverOf=b=>validInk(b.cover)?b.cover:inks[parseInt(b.id.slice(0,2),16)%inks.length]
 const chapterSizes=new WeakMap()
-function chapterState(d){
- const goal=Number.isSafeInteger(d.goal)&&d.goal>0?d.goal:3000
+function chapterState(d,b=book){
+ const goal=Number.isSafeInteger(d.goal)&&d.goal>0?d.goal:defaultGoal(b)
  const passes=Number.isSafeInteger(d.passes)&&d.passes>0?d.passes:0
  const text=viewDoc(d).text
  let cached=chapterSizes.get(d)
@@ -400,7 +400,7 @@ function renderVolumes(s,trash){
    row.append(el('span',b.name),el('i'),btn('本棚に戻す',()=>moveToTrash(b,false)))
    trash.append(row);continue
   }
-  const chapters=story(b).map(chapterState),chars=chapters.reduce((sum,d)=>sum+d.chars,0)
+  const chapters=story(b).map(d=>chapterState(d,b)),chars=chapters.reduce((sum,d)=>sum+d.chars,0)
   const finished=b.plannedChapters===chapters.length&&chapters.every(d=>d.ratio===1)
   total++;if(finished)complete++
   pages+=Math.ceil(chars/400)
@@ -426,41 +426,83 @@ function renderVolumes(s,trash){
  if(!area.firstChild)area.append($('journal').querySelector('.diary').cloneNode(true))
  journal(books,area)
 }
-function editChapter(d){
- const b=book,{goal,passes,chars}=chapterState(d)
- dialog(d.name+' の進捗','<form class="stack"><label>目標文字数<input name="goal" type="number" min="1" max="99999999" required inputmode="numeric"></label><label><input name="done" type="checkbox"> 完（目標未満でも100%）</label><label>推敲回数<input name="passes" type="number" min="0" max="9999" required inputmode="numeric"></label><button type="button" class="increment">推敲を1回追加</button><button class="primary">保存</button></form>')
- const form=content.querySelector('form'),f=form.elements
- form.prepend(el('small','現在 '+chars.toLocaleString()+' 字'))
- f.goal.value=goal;f.done.checked=d.done===true;f.passes.value=passes
- form.querySelector('.increment').onclick=()=>f.passes.stepUp()
- form.onsubmit=e=>{
-  e.preventDefault();modal.close()
-  if(b!==book||!b.docs.includes(d))return toast('作品が更新されました。もう一度開いてください')
-  d.goal=f.goal.valueAsNumber;d.done=f.done.checked;d.passes=f.passes.valueAsNumber
-  save(b);drawProgress()
- }
-}
 const revisionLabel=n=>n?'推敲'+(n<=20?String.fromCodePoint(0x245f+n):n):''
 function plannedCount(b){
  return Number.isSafeInteger(b.plannedChapters)&&b.plannedChapters>0?b.plannedChapters:null
 }
-function editPlan(){
- const b=book
- dialog('全話数の設定','<form class="stack"><label>この作品の予定話数<input name="planned" type="number" inputmode="numeric" step="1" placeholder="未設定"></label><small></small><button class="primary">保存</button></form>')
- const form=content.querySelector('form'),input=form.elements.planned
- input.min=story(b).length
- input.value=plannedCount(b)??''
- form.querySelector('small').textContent='作成済み '+input.min+'話。未作成の話は進捗0％で計算します。空欄で保存すると未設定に戻ります。'
+function defaultGoal(b){
+ return Number.isSafeInteger(b.defaultGoal)&&b.defaultGoal>0?b.defaultGoal:3000
+}
+function editPlan(selected){
+ const b=book,docs=story(b)
+ dialog('進捗設定',`<form class="stack">
+ <div class="row" style="display:grid;grid-template-columns:1fr 1.3fr">
+ <label>全話数<input name="planned" type="number" inputmode="numeric" placeholder="未設定" max="9007199254740991"></label>
+ <label>1話の目標文字数<input name="base" type="number" min="1" max="99999999" required inputmode="numeric"></label>
+ </div>
+ <small>個別指定のない話と、今後追加する話に共通の目標を使います。</small>
+ <button type="button" class="applyAll">全話を共通の目標に揃える</button>
+ <div class="row" style="border-top:1px solid var(--line);padding-top:10px"><b>各話の設定</b><i></i><small></small></div>
+ <select name="chapter" aria-label="設定する話" style="width:100%;background:var(--surface)"></select>
+ <label>この話の目標文字数<input name="goal" type="number" min="1" max="99999999" inputmode="numeric"></label>
+ <label><input name="done" type="checkbox"> 完（目標未満でも100%）</label>
+ <div class="row"><label style="flex:1">推敲回数<input name="passes" type="number" min="0" max="9999" required inputmode="numeric"></label>
+ <button type="button" class="increment">推敲を1回追加</button></div>
+ <button class="primary">保存</button></form>`)
+ const form=content.querySelector('form'),f=form.elements
+ f.planned.min=docs.length
+ f.planned.value=plannedCount(b)??''
+ f.base.value=defaultGoal(b)
+ const drafts=docs.map((d,i)=>{
+  f.chapter.add(new Option(d.name,i))
+  return chapterFields(d)
+ })
+ let index=Math.max(0,docs.indexOf(selected||doc))
+ function remember(){
+  const item=drafts[index]
+  if(f.goal.value)item.goal=f.goal.valueAsNumber
+  else delete item.goal
+  item.done=f.done.checked
+  item.passes=f.passes.valueAsNumber
+ }
+ function show(){
+  const item=drafts[index]
+  f.chapter.selectedIndex=index
+  f.goal.value=item.goal??''
+  f.goal.placeholder='共通（'+f.base.value+'字）'
+  f.done.checked=!!item.done
+  f.passes.value=item.passes||0
+  form.querySelector('.row small').textContent='現在 '+chapterState(docs[index]).chars.toLocaleString()+' 字'
+ }
+ f.base.oninput=()=>{f.goal.placeholder='共通（'+f.base.value+'字）'}
+ f.chapter.onchange=()=>{
+  if(!f.goal.reportValidity()||!f.passes.reportValidity()){f.chapter.selectedIndex=index;return}
+  remember();index=f.chapter.selectedIndex;show()
+ }
+ form.querySelector('.increment').onclick=()=>f.passes.stepUp()
+ form.querySelector('.applyAll').onclick=()=>{
+  if(!f.base.reportValidity())return
+  for(const item of drafts)delete item.goal
+  f.goal.value=''
+  form.querySelector('.applyAll').textContent='全話に共通の目標を適用（保存で確定）'
+ }
  form.onsubmit=e=>{
   e.preventDefault()
-  if(book!==b){modal.close();return}
-  input.min=story(b).length
-  if(!form.reportValidity())return
-  if(input.value==='')delete b.plannedChapters
-  else b.plannedChapters=input.valueAsNumber
+  const current=story(b)
+  if(book!==b||current.length!==docs.length||current.some((d,i)=>d!==docs[i])){
+   modal.close();return toast('作品が更新されました。もう一度開いてください')
+  }
+  remember()
+  if(f.planned.value==='')delete b.plannedChapters
+  else b.plannedChapters=f.planned.valueAsNumber
+  b.defaultGoal=f.base.valueAsNumber
+  docs.forEach((d,i)=>{
+   delete d.goal;delete d.done;delete d.passes
+   Object.assign(d,drafts[i])
+  })
   modal.close();save(b);drawProgress()
  }
- input.focus();input.select()
+ show();modal.scrollTop=0
 }
 function drawProgress(){
  if(!book)return
@@ -473,7 +515,7 @@ function drawProgress(){
   chars+=state.chars;sum+=ratio
   if(ratio===1)done++
   if(passes)checked++
-  const row=btn('',()=>editChapter(d),'chapterRow'),track=el('span','','track'),fill=el('span')
+  const row=btn('',()=>editPlan(d),'chapterRow'),track=el('span','','track'),fill=el('span')
   fill.style.width=ratio*100+'%'
   fill.style.background=['var(--writing)','#89ad78','#d1b654','#d18a55','#be6663'][Math.min(passes,4)]
   track.append(fill);overall.append(track.cloneNode(true))
@@ -486,7 +528,7 @@ function drawProgress(){
  }
  const heading=el('div','','row')
  const planned=plannedCount(book),valid=planned>=docs.length&&planned!==null
- const planButton=btn(!planned?'全話数を設定':valid?'全'+planned+'話':'全'+planned+'話を見直す',editPlan,'planButton')
+ const planButton=btn('進捗設定',()=>editPlan(),'planButton')
  planButton.style.cssText='font-size:12px;padding:6px;color:var(--accent);text-decoration:underline'
  heading.append(el('b','執筆進捗'),el('i'),planButton)
  if(valid){
@@ -1256,6 +1298,7 @@ function fresh(raw){
  raw.docs.some(d=>typeof d.name!=='string'||typeof d.text!=='string'||!Object.hasOwn(kinds,d.kind)))throw Error('本の形式が違います')
  const b=makeBook(raw.name)
  if(Array.isArray(raw.writing))b.writing=raw.writing.slice()
+ if(raw.defaultGoal)b.defaultGoal=defaultGoal(raw)
  if(plannedCount(raw))b.plannedChapters=raw.plannedChapters
  if(validInk(raw.cover))b.cover=raw.cover
  b.docs=raw.docs.map(d=>({...makeDoc(d.name,d.kind,d.text),...chapterFields(d)}))
@@ -1291,7 +1334,7 @@ function bookContent(b){
  const docs=['story','ref','memo','plot'].map(kind=>b.docs.filter(d=>d.kind===kind).map(d=>({
   ...chapterFields(d),name:d.name,text:d.text.replace(/\r\n?/g,'\n')
  })))
- return JSON.stringify({name:b.name,cover:b.cover,plannedChapters:plannedCount(b)??undefined,docs,trashed:!!b.trashed})
+ return JSON.stringify({name:b.name,cover:b.cover,defaultGoal:defaultGoal(b),plannedChapters:plannedCount(b)??undefined,docs,trashed:!!b.trashed})
 }
 // A successful comparison or upload establishes the last known Drive content.
 function driveAlignedWith(b){return driveAligned.get(b.id)===bookContent(b)}
