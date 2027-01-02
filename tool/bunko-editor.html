@@ -14,8 +14,8 @@
  try{dark=localStorage.getItem(key)==='dark'}catch{}
  function apply(){
   root.dataset.mobileTheme=dark?'dark':'light'
-  const active=dark&&mobile.matches
-  document.querySelector('meta[name="theme-color"]').content=active?'#17191c':'#ffffff'
+  const active=dark
+  document.querySelector('meta[name="theme-color"]').content=active?'#0c172c':'#ffffff'
   const label=active?'ライトモードに切り替え':'ダークモードに切り替え'
   for(const button of document.querySelectorAll('[data-theme-toggle]')){
    button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(active))
@@ -27,7 +27,7 @@
  document.addEventListener('DOMContentLoaded',apply)
  mobile.addEventListener('change',apply)
  document.addEventListener('click',event=>{
-  if(!event.target.closest?.('[data-theme-toggle]')||!mobile.matches)return
+  if(!event.target.closest?.('[data-theme-toggle]'))return
   dark=!dark
   try{localStorage.setItem(key,dark?'dark':'light')}catch{}
   apply()
@@ -82,7 +82,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="bunko-editor/style.css?v=27">
+<link rel="stylesheet" href="bunko-editor/style.css?v=28">
 </head>
 <body>
 <section id="home">
@@ -96,8 +96,8 @@
 <p>Chrome からインストール準備完了の通知が届くと、ここにインストールボタンが表示されます。</p>
 <p id="installCheck" role="status">起動設定を確認中…</p>
 </details>
-<div class="row"><h1>本棚</h1><i></i><button data-act="journal">執筆記録</button><button data-act="restore">復元</button><button class="primary" data-act="new" data-icon="plus">本を作る</button></div>
-<div id="shelf"></div>
+<div class="row"><i></i><button data-act="journal">執筆記録</button><button data-act="restore">復元</button><button class="primary" data-act="new" data-icon="plus">本を作る</button></div>
+<div id="shelf"></div><div id="bookTotals"></div><h2 class="recordHeading">執筆記録</h2><div id="homeJournal"></div>
 <details id="trash" hidden><summary id="trashLabel">ゴミ箱</summary>
 <p>本と資料はゴミ箱に残り、同期先でも本棚から非表示になります。執筆記録は残ります。</p>
 <div id="trashList"></div></details>
@@ -107,6 +107,7 @@
 <aside id="drawer">
 <div class="row drawerActions"><i></i><button data-act="backup">書き出し</button><button data-act="home" data-icon="left">本棚へ</button></div>
 <button id="bookName" data-act="renameBook"></button>
+<section id="chapterProgress" aria-label="各話の進捗"></section>
 <button data-act="whole" data-icon="book" class="wide">一冊まとめてプレビュー</button>
 <div id="lists"></div>
 <button data-act="import" data-icon="plus">資料を読み込む</button>
@@ -214,11 +215,11 @@
 <div class="plot"><div class="axis"></div><div class="timeline"><div class="bars"></div></div></div>
 <output aria-live="polite"></output>
 <section><div class="date"></div>
-<svg viewBox="0 0 54 26" aria-hidden="true"><path fill="currentColor" d="M15 18C14 2 45-4 47 11Q49 22 29 22H15ZM2 7l6 3 6-4 2 10Q11 26 2 17Z"/><path d="M45 9Q60 24 28 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+
 <div class="metric">今日の文字数<i></i><strong class="today"></strong>字</div>
 <div class="metric"><span class="period"></span><i></i><strong class="total"></strong>字</div>
 </section>
-<p>本棚全体で、本文を手動保存するたびに前回より増えた字数を合計します。改行と資料は含みません。削除しても記録は減りません。</p>
+<p>全作品で、本文を手動保存するたびに前回より増えた字数を合計します。改行と資料は含みません。削除しても記録は減りません。</p>
 </div></dialog>
 <dialog id="modal"><header><b id="caption"></b><i></i><button data-act="cancel" title="閉じる">✕</button></header><div id="content"></div></dialog>
 <template id="settings"><div class="stack"><label>ルビ辞書（1行に「漢字 読み」）<textarea id="dict" rows="4"></textarea></label>
@@ -226,5 +227,5 @@
 <input type="file" hidden id="files" multiple accept=".md,.txt,.markdown,.mmd">
 <input type="file" hidden id="backupFile" accept=".json">
 <div id="toast" role="status" hidden></div>
-<script type="module" src="bunko-editor/app.js?v=57"></script>
+<script type="module" src="bunko-editor/app.js?v=58"></script>
 </body></html>
