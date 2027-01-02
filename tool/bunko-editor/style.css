@@ -565,26 +565,36 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #pinnedBooks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;gap:16px;margin-top:14px}
 #pinnedBooks .pinCard{margin:0;padding:6px 18px 0;background:color-mix(in srgb,var(--surface) 45%,var(--bg))}
 .pinCard .row{min-width:0}
-.pinCard .pinnedName{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;
+.pinCard .pinnedName{display:flex;gap:0;justify-content:flex-start;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;
  padding:10px 0;font:500 17px/1.5 var(--font-body);letter-spacing:.045em}
-.pinnedName:before{content:'';display:inline-block;width:6px;height:1em;vertical-align:-.1em;border-radius:3px;margin-right:9px;background:var(--cloth);box-shadow:inset 0 0 0 1px #80808040}
+.pinCard .pinnedName span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .pinCard .unpin{flex:none;color:var(--accent);height:44px;width:44px;margin:0 -12px 0 -6px}
 .unpin svg{width:17px;height:17px;fill:currentColor}
 #pinnedBooks .overall{height:9px;margin-top:4px}
 #pinnedBooks .totals{margin:18px 0}
 #pinnedBooks .totals strong{font-size:17px}
 #pinnedBooks .totals small{font-size:12px}
+#pinnedBooks .totals{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pinCard details{border-top:1px solid var(--line)}
+.pinCard summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;color:var(--muted);list-style:none}
+.pinCard summary::-webkit-details-marker{display:none}
+.pinCard summary:after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 6px 4px 0}
+.pinCard details[open] summary:after{transform:rotate(225deg);margin-bottom:-4px}
 .pinCard .chapterRows{
- display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) max-content 39px;
- column-gap:7px;max-height:none;overflow:visible;margin:0 0 8px;padding:6px 0 0
+ display:grid;grid-template-columns:fit-content(min(27%,13em)) minmax(0,1fr) auto 40px;
+ column-gap:clamp(6px,1.4cqw,14px);max-height:none;overflow:visible;margin:0 0 12px;padding:0;border:0
 }
 .pinCard .chapterRow{
- grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto 39px;
- grid-template-columns:subgrid;grid-template-rows:1fr;column-gap:7px;height:40px;padding:0
+ grid-column:1/-1;grid-template-columns:25% minmax(0,1fr) auto 40px;
+ grid-template-columns:subgrid;grid-template-rows:1fr;column-gap:inherit;height:40px;padding:0
 }
 .pinCard .chapterRow>*{grid-row:1}
+.pinCard .chapterName{min-width:2em;text-align:left}
 .pinCard .chapterRow .track{grid-column:2;height:12px;border-radius:4px}
-.pinCard .chapterStage{grid-column:3;justify-self:end}
+.pinCard .chapterStage{grid-column:3;display:grid;grid-template-columns:19px auto;grid-auto-flow:column;background:none;padding:0;justify-content:start;gap:4px}
+.pinCard .chapterStage:empty{display:none}
+.pinCard .chapterStage span{padding:1px 4px;border-radius:4px;background:var(--rail);text-align:center}
+.pinCard .chapterStage .proofStage{grid-column:2;background:transparent;padding-inline:0}
 .pinCard .chapterPercent{grid-column:4}
 .pinCard>small{display:block;color:var(--muted);font-size:12px}
 @media(max-width:380px){#pinnedBooks .pinCard{padding-inline:12px}}
