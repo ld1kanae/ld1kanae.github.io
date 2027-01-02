@@ -509,7 +509,7 @@ function drawProgress(){
  const host=$('chapterProgress'),rows=el('div','','chapterRows'),docs=story(book)
  const offset=host.querySelector('.chapterRows')?.scrollTop||0
  let chars=0,done=0,checked=0,sum=0
- const overall=el('div','','overall')
+ const overall=el('div','','overall'),segments=[]
  for(const d of docs){
   const state=chapterState(d),{ratio,passes}=state
   chars+=state.chars;sum+=ratio
@@ -518,29 +518,34 @@ function drawProgress(){
   const row=btn('',()=>editPlan(d),'chapterRow'),track=el('span','','track'),fill=el('span')
   fill.style.width=ratio*100+'%'
   fill.style.background=['var(--writing)','#89ad78','#d1b654','#d18a55','#be6663'][Math.min(passes,4)]
-  track.append(fill);overall.append(track.cloneNode(true))
+  track.append(fill);segments.push([ratio,fill.style.background])
   const percent=Math.floor(ratio*100)+'%'
   const label=[d.done===true?'完':'',revisionLabel(passes)].filter(Boolean).join(' ')
   row.title=d.name+'　'+state.chars+'/'+state.goal+'字 '+label+' '+percent
   row.setAttribute('aria-label',row.title+' 進捗を編集')
-  row.append(el('span',d.name),track,el('small',label||percent))
+  row.append(el('span',d.name,'chapterName'),el('span',label,'chapterStage'),
+   el('span',state.chars.toLocaleString()+'字','chapterCount'),el('span',percent,'chapterPercent'),track)
   rows.append(row)
  }
  const heading=el('div','','row')
  const planned=plannedCount(book),valid=planned>=docs.length&&planned!==null
  const planButton=btn('進捗設定',()=>editPlan(),'planButton')
- planButton.style.cssText='font-size:12px;padding:6px;color:var(--accent);text-decoration:underline'
- heading.append(el('b','執筆進捗'),el('i'),planButton)
+ planButton.innerHTML=icon('settings')+'設定'
+ planButton.setAttribute('aria-label','進捗設定')
+ heading.append(el('b','執筆進捗'))
  if(valid){
   heading.append(el('strong',(done===planned?100:Math.min(99,Math.floor(sum/planned*100)))+'%'))
-  if(planned>docs.length){
-   const remaining=el('span')
-   remaining.style.flex=String(planned-docs.length)
-   overall.append(remaining)
+  for(const [ratio,color] of segments){
+   if(!ratio)continue
+   const segment=el('span')
+   segment.style.width=(ratio/planned*100)+'%'
+   segment.style.background=color
+   overall.append(segment)
   }
  }else overall.hidden=true
+ heading.append(el('i'),planButton)
  const proof=valid?(checked===planned?100:Math.min(99,Math.round(checked/planned*100)))+'%':'—'
- host.replaceChildren(heading,overall,rows,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+(valid?planned:'—')],['推敲済み',proof]]))
+ host.replaceChildren(heading,overall,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+(valid?planned:'—')],['推敲済み',proof]]),rows)
  if(planned&&!valid)heading.after(el('small','作成済みの'+docs.length+'話以上に設定してください。'))
  rows.scrollTop=offset
 }
@@ -2005,15 +2010,11 @@ if(window.visualViewport){
  draft.addEventListener('focus',fit)
  draft.addEventListener('blur',()=>requestAnimationFrame(fit))
 }
-document.querySelector('[data-act=new]').disabled=true
-async function boot(){
- if(await start())document.querySelector('[data-act=new]').disabled=false
-}
 if(navigator.locks)navigator.locks.request('bunko-editor-tab',{ifAvailable:true},async lock=>{
  if(!lock){document.body.replaceChildren(el('p','ほかのタブで文庫本エディタを開いています。閉じてから再読み込みしてください。'),btn('再読み込み',()=>location.reload()));return}
- await boot();await new Promise(()=>{})
+ await start();await new Promise(()=>{})
 })
-else boot()
+else start()
 async function setupOffline(){
  const check=$('installCheck')
  if(!('serviceWorker' in navigator)){
