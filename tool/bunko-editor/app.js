@@ -1,5 +1,5 @@
 import {keySample} from './key-samples.js?v=1'
-import {journal,record as recordWriting} from './journal.js'
+import {journal,record as recordWriting} from './journal.js?v=2'
 import * as fb from './firebase.js?v=2'
 import * as drive from './drive.js?v=19'
 import {compare,valid} from './versions.js'
@@ -352,20 +352,123 @@ function shelf(){
  const count=books.filter(b=>b.trashed).length
  $('trash').hidden=!count
  $('trashLabel').textContent='ゴミ箱（'+count+'冊）'
- if(count===books.length)s.innerHTML='<div class="empty">'+icon('book')+'<h2>最初の一冊を作りましょう</h2><p>「本を作る」からタイトルをつけて、執筆を始められます。</p></div>'
+ renderVolumes(s,trash)
+}
+const inks=['#396d73','#526281','#726188','#8b525d','#376354','#936340','#585967','#37516c']
+const validInk=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
+const coverOf=b=>validInk(b.cover)?b.cover:inks[parseInt(b.id.slice(0,2),16)%inks.length]
+const chapterSizes=new WeakMap()
+function chapterState(d){
+ const goal=Number.isSafeInteger(d.goal)&&d.goal>0?d.goal:3000
+ const passes=Number.isSafeInteger(d.passes)&&d.passes>0?d.passes:0
+ const text=viewDoc(d).text
+ let cached=chapterSizes.get(d)
+ if(cached?.text!==text){cached={text,count:size(text)};chapterSizes.set(d,cached)}
+ const chars=cached.count
+ return {goal,passes,chars,ratio:d.done===true?1:Math.min(1,chars/goal)}
+}
+function metrics(items){
+ const group=el('div','','totals')
+ for(const [label,value] of items){
+  const cell=el('div')
+  cell.append(el('strong',String(value)),el('small',label));group.append(cell)
+ }
+ return group
+}
+function editCover(b){
+ dialog('表紙の色','<form class="stack"><div class="swatches"></div><label>好きな色を選択<input type="color"></label><button class="primary">保存</button></form>')
+ const pick=content.querySelector('input')
+ pick.value=coverOf(b)
+ for(const c of inks){
+  const swatch=btn('',()=>{pick.value=c;pick.oninput()})
+  swatch.type='button';swatch.setAttribute('aria-label',c);swatch.style.background=c
+  content.querySelector('.swatches').append(swatch)
+ }
+ pick.oninput=()=>{for(const sw of content.querySelectorAll('.swatches button'))sw.textContent=sw.getAttribute('aria-label')===pick.value?'✓':''}
+ pick.oninput()
+ content.querySelector('form').onsubmit=e=>{
+  e.preventDefault();modal.close()
+  if(!books.includes(b))return shelf()
+  b.cover=pick.value;save(b);shelf()
+ }
+}
+function renderVolumes(s,trash){
+ let total=0,complete=0,pages=0
  for(const b of [...books].sort((a,b)=>b.at-a.at)){
   if(b.trashed){
    const row=el('div','','row')
    row.append(el('span',b.name),el('i'),btn('本棚に戻す',()=>moveToTrash(b,false)))
    trash.append(row);continue
   }
-  const card=el('div','','card'),open=btn('',()=>enter(b)),row=el('div','','row')
-  const list=story(b)
-  open.append(el('small',new Date(b.at).toLocaleDateString('ja-JP')+' 更新'),el('h2',b.name),el('small',list.length+' 話　'+list.reduce((n,d)=>n+size(d.text),0).toLocaleString()+' 字'))
-  row.append(btn('削除',()=>confirmDelete(b),'deleteBook'),btn('一冊を読む',()=>{enter(b);read(b,null,mark)}),el('i'),btn('執筆する →',()=>enter(b)))
-  card.append(open,row);s.append(card)
+  const chapters=story(b).map(chapterState),chars=chapters.reduce((sum,d)=>sum+d.chars,0)
+  const finished=chapters.every(d=>d.ratio===1)
+  total++;if(finished)complete++
+  pages+=Math.ceil(chars/400)
+  const slot=el('div','','volume'),face=btn('',()=>enter(b),'cover')
+  const ink=coverOf(b),rgb=ink.slice(1).match(/../g).map(x=>parseInt(x,16)/255)
+  const luminance=rgb.reduce((n,x,i)=>n+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4),0)
+  face.style.setProperty('--cloth',ink);face.style.setProperty('--foil',luminance>.18?'#10171c':'#fff')
+  face.title=b.name;face.append(el('span',b.name,Array.from(b.name).length>7?'long':''))
+  if(finished)face.classList.add('finished')
+  const more=btn('⋯',()=>choices(b.name+'　'+chapters.length+'話・'+chars.toLocaleString()+'字　'+new Date(b.at).toLocaleDateString('ja-JP')+' 更新',[
+   ['表紙の色',()=>editCover(b)],['一冊を読む',()=>{enter(b);read(b,null,mark)}],
+   ['執筆する',()=>enter(b)],['削除',()=>confirmDelete(b)]
+  ]),'volumeMenu')
+  slot.style.setProperty('--foil',face.style.getPropertyValue('--foil'))
+  more.setAttribute('aria-label',b.name+' の操作')
+  slot.append(face,more);s.append(slot)
+ }
+ const add=btn('＋',actions.new,'addVolume')
+ add.setAttribute('aria-label','本を作る');s.append(add)
+ $('bookTotals').replaceChildren(metrics([['作品',total],['完成作品',complete],['総ページ数',pages.toLocaleString()]]))
+ $('bookTotals').querySelector('div:last-child > small').append(el('span','（400字換算）'))
+ const area=$('homeJournal')
+ if(!area.firstChild)area.append($('journal').querySelector('.diary').cloneNode(true))
+ journal(books,area)
+}
+function editChapter(d){
+ const b=book,{goal,passes,chars}=chapterState(d)
+ dialog(d.name+' の進捗','<form class="stack"><label>目標文字数<input name="goal" type="number" min="1" max="99999999" required inputmode="numeric"></label><label><input name="done" type="checkbox"> 完（目標未満でも100%）</label><label>推敲回数<input name="passes" type="number" min="0" max="9999" required inputmode="numeric"></label><button type="button" class="increment">推敲を1回追加</button><button class="primary">保存</button></form>')
+ const form=content.querySelector('form'),f=form.elements
+ form.prepend(el('small','現在 '+chars.toLocaleString()+' 字'))
+ f.goal.value=goal;f.done.checked=d.done===true;f.passes.value=passes
+ form.querySelector('.increment').onclick=()=>f.passes.stepUp()
+ form.onsubmit=e=>{
+  e.preventDefault();modal.close()
+  if(b!==book||!b.docs.includes(d))return toast('作品が更新されました。もう一度開いてください')
+  d.goal=f.goal.valueAsNumber;d.done=f.done.checked;d.passes=f.passes.valueAsNumber
+  save(b);drawProgress()
  }
 }
+const revisionLabel=n=>n?'推敲'+(n<=20?String.fromCodePoint(0x245f+n):n):''
+function drawProgress(){
+ if(!book)return
+ const host=$('chapterProgress'),rows=el('div','','chapterRows'),docs=story(book)
+ const offset=host.querySelector('.chapterRows')?.scrollTop||0
+ let chars=0,done=0,checked=0,sum=0
+ const overall=el('div','','overall')
+ for(const d of docs){
+  const state=chapterState(d),{ratio,passes}=state
+  chars+=state.chars;sum+=ratio
+  if(ratio===1)done++
+  if(passes)checked++
+  const row=btn('',()=>editChapter(d),'chapterRow'),track=el('span','','track'),fill=el('span')
+  fill.style.width=ratio*100+'%'
+  fill.style.background=['var(--writing)','#89ad78','#d1b654','#d18a55','#be6663'][Math.min(passes,4)]
+  track.append(fill);overall.append(track.cloneNode(true))
+  const percent=Math.floor(ratio*100)+'%'
+  const label=[d.done===true?'完':'',revisionLabel(passes)].filter(Boolean).join(' ')
+  row.title=d.name+'　'+state.chars+'/'+state.goal+'字 '+label+' '+percent
+  row.setAttribute('aria-label',row.title+' 進捗を編集')
+  row.append(el('span',d.name),track,el('small',label||percent))
+  rows.append(row)
+ }
+ const heading=el('div','','row')
+ heading.append(el('b','執筆進捗'),el('i'),el('strong',Math.floor(sum/docs.length*100)+'%'))
+ host.replaceChildren(heading,overall,rows,metrics([['現在の文字数',chars.toLocaleString()],['完成話数',done+'/'+docs.length],['推敲済み',Math.round(checked/docs.length*100)+'%']]))
+ rows.scrollTop=offset
+}
+let progressTimer
 function stash(){
  if(doc)positions.set(doc.id,[draft.selectionStart,draft.selectionEnd,draft.scrollTop,draft.scrollLeft])
 }
@@ -559,6 +662,7 @@ function cancelTitleClick(){
  clearTimeout(titleTimer);pendingTitle=null
 }
 function setMenu(open){
+ if(open)drawProgress()
  cancelTitleClick()
  desk.classList.toggle('open',open)
  $('menuToggle').setAttribute('aria-expanded',String(open))
@@ -616,6 +720,7 @@ function titleEvents(button,d,single){
  }
 }
 function lists(){
+ drawProgress()
  editing?.(false);cancelTitleClick()
  titleEvents($('title'),doc,()=>manage(doc))
  $('bookName').textContent=book.name;$('title').textContent=doc.name
@@ -678,6 +783,7 @@ function manage(d){
  choices(d.name,actions)
 }
 function stats(){
+ clearTimeout(progressTimer);if(desk.classList.contains("open"))progressTimer=setTimeout(drawProgress,250)
  $('rawCount').textContent=$('count').textContent=size(working).toLocaleString()+' 字'
  for(const key of ['undo','redo'])document.querySelector('[data-act='+key+']').disabled=!history[key].length
 }
@@ -1116,7 +1222,8 @@ function fresh(raw){
  raw.docs.some(d=>typeof d.name!=='string'||typeof d.text!=='string'||!Object.hasOwn(kinds,d.kind)))throw Error('本の形式が違います')
  const b=makeBook(raw.name)
  if(Array.isArray(raw.writing))b.writing=raw.writing.slice()
- b.docs=raw.docs.map(d=>makeDoc(d.name,d.kind,d.text))
+ if(validInk(raw.cover))b.cover=raw.cover
+ b.docs=raw.docs.map(d=>({...makeDoc(d.name,d.kind,d.text),...chapterFields(d)}))
  if(raw.trashed===true)b.trashed=true
  const i=raw.docs.findIndex(d=>d.id===raw.mark?.id)
  if(i>=0)b.mark={...raw.mark,id:b.docs[i].id}
@@ -1133,14 +1240,23 @@ function canonicalContent(value){
  if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonicalContent(value[k])]))
  return value
 }
+function chapterFields(d){
+ const fields={}
+ if(d.kind==='story'){
+  if(Number.isSafeInteger(d.goal)&&d.goal>0)fields.goal=d.goal
+  if(d.done===true)fields.done=true
+  if(Number.isSafeInteger(d.passes)&&d.passes>0)fields.passes=d.passes
+ }
+ return fields
+}
 function bookContent(b){
  // Only visible book content: IDs, conversion settings, dictionaries, prompts,
  // timestamps, journal records, receipts and reading positions are not edits to the manuscript.
  // The sidebar groups documents by kind, so compare order within each group.
  const docs=['story','ref','memo','plot'].map(kind=>b.docs.filter(d=>d.kind===kind).map(d=>({
-  name:d.name,text:d.text.replace(/\r\n?/g,'\n')
+  ...chapterFields(d),name:d.name,text:d.text.replace(/\r\n?/g,'\n')
  })))
- return JSON.stringify({name:b.name,docs,trashed:!!b.trashed})
+ return JSON.stringify({name:b.name,cover:b.cover,docs,trashed:!!b.trashed})
 }
 // A successful comparison or upload establishes the last known Drive content.
 function driveAlignedWith(b){return driveAligned.get(b.id)===bookContent(b)}
