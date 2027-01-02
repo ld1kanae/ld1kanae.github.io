@@ -1111,9 +1111,41 @@ function speechDictionary(){
   catch{toast('音声入力辞書を保存できませんでした。')}
  }
 }
+// Default Japanese literary numeral spelling for newly recognized speech only.
+// Use positional units for ordinary integers, digit notation for years/leading zeros,
+// and a Japanese decimal point. Latin-alphanumeric registered/codes remain intact.
+function kanjiSpeechNumbers(text){
+ const digits='〇一二三四五六七八九'
+ const digitString=value=>[...value].map(c=>digits[Number(c)]).join('')
+ const ordinary=value=>{
+  if(/^0+$/.test(value))return '零'
+  if(value.length>24)return digitString(value)
+  const groups=['','万','億','兆','京','垓'],places=['','十','百','千']
+  let out='',size=Math.ceil(value.length/4)
+  for(let g=size-1;g>=0;g--){
+   const start=Math.max(0,value.length-(g+1)*4),end=value.length-g*4
+   const group=value.slice(start,end);let piece=''
+   for(let i=0;i<group.length;i++){
+    const n=Number(group[i]),place=group.length-1-i
+    if(n)piece+=(n===1&&place?'':digits[n])+places[place]
+   }
+   if(piece)out+=piece+groups[g]
+  }
+  return out||'零'
+ }
+ return text.replace(/[0-9０-９]+(?:[,，][0-9０-９]{3})*(?:[.．][0-9０-９]+)?/gu,(raw,at,whole)=>{
+  const latin=/[A-Za-zＡ-Ｚａ-ｚ]/u
+  if(latin.test(whole[at-1]||'')||latin.test(whole[at+raw.length]||''))return raw
+  const normalized=raw.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/[,，]/g,'').replace('．','.')
+  const [integer,fraction]=normalized.split('.')
+  const year=integer.length===4&&!fraction&&/^(?:年|[\/-][0-9０-９])/u.test(whole.slice(at+raw.length))
+  const left=year||integer.length>1&&integer.startsWith('0')?digitString(integer):ordinary(integer)
+  return left+(fraction!==undefined?'・'+digitString(fraction):'')
+ })
+}
 // Apply only exact registered text at word boundaries, never fuzzy-replace the manuscript.
 function dictionaryCorrect(text,dictionary){
- const original=text.replace(/ /g,'')
+ const original=kanjiSpeechNumbers(text.replace(/ /g,''))
  if(!dictionary.length)return original
  const normalized=kanaKey(original)
  const boundaries=new Set([0,original.length])
@@ -1122,7 +1154,7 @@ function dictionaryCorrect(text,dictionary){
  }else return original // no unsafe substring fallback
  const map=new Map()
  for(const e of dictionary)for(const alias of [e.reading,...e.aliases]){
-  const k=kanaKey(alias)
+  const k=kanaKey(kanjiSpeechNumbers(alias))
   if(!k)continue
   if(map.has(k)&&map.get(k)!==e.word)map.set(k,null);else if(!map.has(k))map.set(k,e.word)
  }
