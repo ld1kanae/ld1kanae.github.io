@@ -84,6 +84,11 @@ addEventListener('popstate',event=>{
   ;(modal.open?modal:$('journal')).close()
   return
  }
+ if(book&&!$('reader').hidden){
+  guardBack()
+  closeRead()
+  return
+ }
  if(book)shelf()
  if(book){guardBack();return}
  toast('もう一度戻ると終了します')
