@@ -5,7 +5,7 @@ import * as drive from './drive.js?v=19'
 import {compare,valid} from './versions.js'
 import {defaults,convert,rubyRenderer} from './formatter.js'
 import {persist,loadBooks,download} from './storage.js'
-import {read as renderReader,showAppend,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown,getPreviewOptions,setPreviewOption} from './reader.js?v=20'
+import {read as renderReader,showAppend,scrollChapterEnd,closeRead as hideReader,adjust,refresh,remoteMark,renderMarkdown,getPreviewOptions,setPreviewOption} from './reader.js?v=21'
 import {delta,apply} from './history.js'
 import * as cloud from './cloud.js'
 
@@ -1012,7 +1012,18 @@ let appendSession=null,imeActive=false
 const SpeechInput=window.SpeechRecognition||window.webkitSpeechRecognition
 const mic=$('appendMic'),speechHint=$('speechHint')
 let recognition=null,voiceAccepted=false
-function speechStatus(text){
+const wave=$('voiceWave')
+for(let i=0;i<26;i++){
+ const bar=document.createElement('span')
+ bar.style.setProperty('--height',[7,12,16,10,20,14,9,18,12,8,15,20,11][i%13]+'px')
+ bar.style.animationDelay=-(i*137%800)+'ms'
+ bar.style.animationDuration=(580+i*73%330)+'ms'
+ wave.append(bar)
+}
+function speechStatus(text,state=''){
+ wave.hidden=!state
+ wave.dataset.voice=state
+ composeForm.classList.toggle('listening',!!state)
  speechHint.textContent=text
  speechHint.hidden=!text
 }
@@ -1033,7 +1044,7 @@ function cancelVoice(){
 mic.hidden=!SpeechInput
 mic.onclick=()=>{
  if(recognition){
-  try{recognition.stop()}catch{cancelVoice()}
+  try{speechStatus('文字に変換中…');recognition.stop()}catch{cancelVoice()}
   return
  }
  if(!appendSession||imeActive||!SpeechInput)return
@@ -1053,7 +1064,9 @@ mic.onclick=()=>{
   mic.setAttribute('aria-label',mic.title)
   speechStatus('マイクを準備中…')
   sizeMessage()
-  engine.onstart=()=>{if(recognition===engine)speechStatus('聞き取り中…　もう一度タップで停止')}
+  engine.onstart=()=>{if(recognition===engine)speechStatus('聞き取り中','ready')}
+  engine.onspeechstart=()=>{if(recognition===engine&&!wave.hidden)speechStatus('聞き取り中','speaking')}
+  engine.onspeechend=engine.onaudioend=()=>{if(recognition===engine)speechStatus('文字に変換中…')}
   engine.onresult=e=>{
    if(recognition!==engine||appendSession!==session)return
    let phrase=''
@@ -1084,6 +1097,7 @@ function sizeMessage(){
 function closeAppend(){
  if(!appendSession)return
  cancelVoice()
+ appendSession.observer?.disconnect()
  const {target,dock}=appendSession
  if(message.value)snippets.set(target.id,message.value)
  else snippets.delete(target.id)
@@ -1107,6 +1121,28 @@ function openAppend(dock,chapterId){
  $('appendLabel').textContent='「'+target.name+'」の末尾に追記'
  message.value=snippets.get(id)||''
  sizeMessage();message.focus({preventScroll:true})
+ const session=appendSession
+ const surface=reading?$('pages'):out
+ if(!reading){
+  previewMode='latest'
+  if(renderedSource!==inp.value)triggerConvert()
+ }
+ function toEnd(){
+  if(session!==appendSession)return
+  if(reading)scrollChapterEnd(id)
+  else if(isTate)out.scrollLeft=-out.scrollWidth
+  else out.parentElement.scrollTop=out.parentElement.scrollHeight
+ }
+ // Reflow when the keyboard appears or the composer grows. Respect manual scrolling.
+ const observer=new ResizeObserver(toEnd)
+ session.observer=observer
+ observer.observe(reading?surface:out.parentElement)
+ toEnd()
+}
+for(const surface of [$('pages'),out.parentElement]){
+ for(const type of ['wheel','pointerdown']){
+  surface.addEventListener(type,()=>appendSession?.observer?.disconnect(),{passive:true})
+ }
 }
 for(const dock of document.querySelectorAll('.appendDock')){
  dock.firstElementChild.onclick=()=>openAppend(dock)
