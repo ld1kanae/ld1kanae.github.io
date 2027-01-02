@@ -1009,13 +1009,81 @@ function changed(){
 const composeForm=$('appendForm'),message=$('appendText'),sendAppend=$('appendSend')
 const snippets=new Map()
 let appendSession=null,imeActive=false
+const SpeechInput=window.SpeechRecognition||window.webkitSpeechRecognition
+const mic=$('appendMic'),speechHint=$('speechHint')
+let recognition=null,voiceAccepted=false
+function speechStatus(text){
+ speechHint.textContent=text
+ speechHint.hidden=!text
+}
+function releaseMic(hint=''){
+ const active=recognition
+ recognition=null
+ mic.setAttribute('aria-pressed','false')
+ mic.title='音声入力'
+ mic.setAttribute('aria-label',mic.title)
+ speechStatus(hint)
+ sizeMessage()
+ return active
+}
+function cancelVoice(){
+ const active=releaseMic()
+ active?.abort()
+}
+mic.hidden=!SpeechInput
+mic.onclick=()=>{
+ if(recognition){
+  try{recognition.stop()}catch{cancelVoice()}
+  return
+ }
+ if(!appendSession||imeActive||!SpeechInput)return
+ if(!voiceAccepted){
+  if(!confirm('日本語の音声入力を開始します。ブラウザによっては音声が外部の音声認識サービスに送られます。開始しますか？'))return
+  voiceAccepted=true
+ }
+ const session=appendSession
+ try{
+  const engine=new SpeechInput()
+  recognition=engine
+  engine.lang='ja-JP'
+  engine.continuous=false
+  engine.interimResults=false
+  mic.setAttribute('aria-pressed','true')
+  mic.title='音声入力を停止'
+  mic.setAttribute('aria-label',mic.title)
+  speechStatus('マイクを準備中…')
+  sizeMessage()
+  engine.onstart=()=>{if(recognition===engine)speechStatus('聞き取り中…　もう一度タップで停止')}
+  engine.onresult=e=>{
+   if(recognition!==engine||appendSession!==session)return
+   let phrase=''
+   for(let i=e.resultIndex;i<e.results.length;i++){
+    if(e.results[i].isFinal)phrase+=e.results[i][0].transcript
+   }
+   if(!phrase)return
+   message.setRangeText(phrase,message.selectionStart,message.selectionEnd,'end')
+   sizeMessage()
+   message.scrollTop=message.scrollHeight
+  }
+  engine.onerror=e=>{
+   if(recognition!==engine)return
+   const hints={'not-allowed':'ブラウザのマイク使用を許可してください。','audio-capture':'マイクが見つかりません。','no-speech':'音声を聞き取れませんでした。',network:'音声認識に接続できません。'}
+   releaseMic(hints[e.error]||'音声入力を利用できません。キーボードから入力してください。')
+  }
+  engine.onend=()=>{if(recognition===engine)releaseMic()}
+  engine.start()
+ }catch{releaseMic('音声入力を開始できませんでした。')}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&recognition)cancelVoice()})
+window.addEventListener('pagehide',()=>{if(recognition)cancelVoice()})
 function sizeMessage(){
  message.style.height='auto'
  message.style.height=Math.min(136,message.scrollHeight+2)+'px'
- sendAppend.disabled=imeActive||!message.value.trim()
+ sendAppend.disabled=!!recognition||imeActive||!message.value.trim()
 }
 function closeAppend(){
  if(!appendSession)return
+ cancelVoice()
  const {target,dock}=appendSession
  if(message.value)snippets.set(target.id,message.value)
  else snippets.delete(target.id)
@@ -1047,7 +1115,7 @@ $('toc').addEventListener('change',()=>{
  if(appendSession?.reading&&$('reader').dataset.mode==='whole')openAppend($('readerDock'),$('toc').value)
 })
 $('appendClose').onclick=()=>closeAppend()
-message.oninput=sizeMessage
+message.oninput=()=>{if(recognition)cancelVoice();sizeMessage()}
 message.oncompositionstart=()=>{imeActive=true;sendAppend.disabled=true}
 message.oncompositionend=()=>{imeActive=false;sizeMessage()}
 message.onkeydown=e=>{
@@ -1056,7 +1124,7 @@ message.onkeydown=e=>{
  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();composeForm.requestSubmit()}
 }
 function submitAppend(session){
- if(!session||appendSession!==session||imeActive||composing||!message.value.trim())return
+ if(recognition||!session||appendSession!==session||imeActive||composing||!message.value.trim())return
  const {target,reading}=session
  if(book!==session.book||!book.docs.includes(target))return closeAppend()
  if(saving)return toast('保存中です。保存後にもう一度送信してください')
