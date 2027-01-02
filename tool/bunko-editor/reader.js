@@ -249,6 +249,19 @@ export function read(b,d,save){
  items=d?[d]:b.docs.filter(x=>x.kind==='story')
  draw(items,whole?b.mark:null)
 }
+export function showAppend(snapshot,id){
+ if(!book||pages.hidden)return
+ clearTimeout(refreshTimer)
+ const target=snapshot.docs.find(d=>d.id===id)
+ if(!target||snapshot.id!==book.id)return
+ items=whole?snapshot.docs.filter(d=>d.kind==='story'):[{...target,text:convert(target.text,snapshot.opts)}]
+ draw(items,null)
+ const last=blocks.findLast(b=>b.id===id)
+ if(!last)return
+ const edge=paragraphs[last.index].getBoundingClientRect().left
+ pages.scrollLeft+=edge-pages.getBoundingClientRect().left-32
+ progress();toc.value=id;wake()
+}
 export function closeRead(){
  clearTimeout(idle);clearTimeout(refreshTimer);remember();book=null;whole=false;previewOptions=null;desk.classList.remove('split');$('reader').hidden=true
 }
